@@ -9,6 +9,7 @@ const InstallPrompt = () => {
   const [showPrompt, setShowPrompt] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [deviceType, setDeviceType] = useState('mobile');
+  const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
     // Detect device type based on screen width
@@ -26,8 +27,27 @@ const InstallPrompt = () => {
     handleResize(); // Check immediately
     window.addEventListener('resize', handleResize);
 
+    const checkIsIOS = () => {
+      const userAgent = window.navigator.userAgent.toLowerCase();
+      return /iphone|ipad|ipod/.test(userAgent) || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    };
+
+    const checkIsStandalone = () => {
+      return ('standalone' in window.navigator) && window.navigator.standalone;
+    };
+
+    const iosDevice = checkIsIOS();
+    const standaloneMode = checkIsStandalone();
+    setIsIOS(iosDevice);
+
+    const hasBeenShown = sessionStorage.getItem('pwa_prompt_shown');
+
+    if (iosDevice && !standaloneMode && !hasBeenShown) {
+      setShowPrompt(true);
+      sessionStorage.setItem('pwa_prompt_shown', 'true');
+    }
+
     const handleBeforeInstallPrompt = (e) => {
-      const hasBeenShown = sessionStorage.getItem('pwa_prompt_shown');
       if (!hasBeenShown) {
         e.preventDefault();
         setDeferredPrompt(e);
@@ -93,13 +113,26 @@ const InstallPrompt = () => {
         </div>
 
         <div className="pwa-modal-footer">
-          <button className="pwa-btn-primary" onClick={handleInstallClick}>
-            <span className="pwa-btn-text">Install App Now</span>
-            <div className="pwa-btn-shimmer"></div>
-          </button>
-          <button className="pwa-btn-secondary" onClick={handleDismiss}>
-            Continue in Browser
-          </button>
+          {isIOS ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
+              <p style={{ fontSize: '14px', color: '#4b5563', margin: '0 0 10px 0', lineHeight: '1.5', textAlign: 'center' }}>
+                To install, tap the <strong>Share</strong> icon in your browser and select <strong>"Add to Home Screen"</strong>.
+              </p>
+              <button className="pwa-btn-secondary" onClick={handleDismiss} style={{ width: '100%' }}>
+                Got it
+              </button>
+            </div>
+          ) : (
+            <>
+              <button className="pwa-btn-primary" onClick={handleInstallClick}>
+                <span className="pwa-btn-text">Install App Now</span>
+                <div className="pwa-btn-shimmer"></div>
+              </button>
+              <button className="pwa-btn-secondary" onClick={handleDismiss}>
+                Continue in Browser
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

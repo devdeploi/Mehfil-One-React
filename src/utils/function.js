@@ -1,6 +1,6 @@
-// export const API_URL = `http://${window.location.hostname}:5000/api`;
+export const API_URL = `http://${window.location.hostname}:5000/api`;
 
-export const API_URL = `https://backend.mehfilone.in/api`;
+// export const API_URL = `https://backend.mehfilone.in/api`;
 
 export const generateAdminLoginUrl = () => {
     const generateHash = (length) => {

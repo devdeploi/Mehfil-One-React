@@ -13,18 +13,19 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
-/* Override body display flex from default vite template which centers everything */
 body {
+  margin: 0;
   display: block;
   place-items: unset;
+  min-width: 320px;
+  min-height: 100vh;
 }
 
 /* Utility to hide native spinners for custom stepper inputs */

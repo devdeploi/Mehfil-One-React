@@ -5,7 +5,9 @@ import { API_URL } from '../../utils/function';
 import Navbar from '../../components/Navbar';
 import Footer from './components/Footer';
 import SEO from '../../components/SEO';
-import { FaUsers, FaMapMarkerAlt, FaRupeeSign, FaStar, FaChevronRight, FaSearch, FaFilter, FaChevronLeft, FaSnowflake, FaTimes } from 'react-icons/fa';
+import SmartVenueFinder from '../../components/SmartVenueFinder';
+import { FaWandMagicSparkles } from 'react-icons/fa6';
+import { FaUsers, FaMapMarkerAlt, FaRupeeSign, FaStar, FaChevronRight, FaSearch, FaFilter, FaChevronLeft, FaSnowflake, FaTimes, FaExchangeAlt, FaCheck, FaShieldAlt } from 'react-icons/fa';
 import { FiInfo } from 'react-icons/fi';
 
 const AllVenuesPage = () => {
@@ -18,6 +20,38 @@ const AllVenuesPage = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [showNameSuggestions, setShowNameSuggestions] = useState(false);
     const [showCitySuggestions, setShowCitySuggestions] = useState(false);
+    const [compareVenues, setCompareVenues] = useState([]);
+    const [showSmartFinder, setShowSmartFinder] = useState(false);
+
+    useEffect(() => {
+        const storedIds = JSON.parse(localStorage.getItem('compareVenues')) || [];
+        setCompareVenues(storedIds);
+
+        const handleCompareUpdate = () => {
+            setCompareVenues(JSON.parse(localStorage.getItem('compareVenues')) || []);
+        };
+        window.addEventListener('compareUpdated', handleCompareUpdate);
+        return () => window.removeEventListener('compareUpdated', handleCompareUpdate);
+    }, []);
+
+    const toggleCompare = (e, venueId) => {
+        e.stopPropagation();
+        let storedIds = JSON.parse(localStorage.getItem('compareVenues')) || [];
+        
+        if (storedIds.includes(venueId)) {
+            storedIds = storedIds.filter(id => id !== venueId);
+        } else {
+            if (storedIds.length >= 3) {
+                alert("You can only compare up to 3 venues at a time.");
+                return;
+            }
+            storedIds.push(venueId);
+        }
+        
+        localStorage.setItem('compareVenues', JSON.stringify(storedIds));
+        setCompareVenues(storedIds);
+        window.dispatchEvent(new Event('compareUpdated'));
+    };
 
     // Filters state
     const [filters, setFilters] = useState({
@@ -26,7 +60,12 @@ const AllVenuesPage = () => {
         minPrice: '',
         maxPrice: '',
         minRating: '',
-        isAC: ''
+        isAC: '',
+        hasWifi: '',
+        hasProjector: '',
+        hasVideoConferencing: '',
+        hasWhiteboard: '',
+        hasVirtualTour: ''
     });
 
     useEffect(() => {
@@ -66,7 +105,12 @@ const AllVenuesPage = () => {
             minPrice: '',
             maxPrice: '',
             minRating: '',
-            isAC: ''
+            isAC: '',
+            hasWifi: '',
+            hasProjector: '',
+            hasVideoConferencing: '',
+            hasWhiteboard: '',
+            hasVirtualTour: ''
         });
         setCurrentPage(1);
     };
@@ -111,7 +155,15 @@ const AllVenuesPage = () => {
                         </div>
 
                         {/* Right Side: Filter Button */}
-                        <div className="ms-auto">
+                        <div className="ms-auto d-flex align-items-center gap-2">
+                            <button 
+                                className="btn btn-outline-danger rounded-pill px-3 py-2 fw-bold shadow-sm d-inline-flex align-items-center gap-2"
+                                onClick={() => setShowSmartFinder(true)}
+                                style={{ fontSize: '0.85rem' }}
+                            >
+                                <FaWandMagicSparkles size={12} />
+                                <span>Help Me Find a Venue</span>
+                            </button>
                             <button 
                                 className="btn btn-dark rounded-pill px-4 py-2 fw-bold shadow-sm d-inline-flex align-items-center gap-2 border-0"
                                 onClick={() => setShowFilters(true)}
@@ -348,6 +400,28 @@ const AllVenuesPage = () => {
                             </button>
                         </div>
                     </div>
+
+                    {/* Corporate Amenities Section */}
+                    <div className="filter-section mb-5">
+                        <label className="form-label x-small fw-bold text-muted text-uppercase mb-3 d-block" style={{ letterSpacing: '1px' }}>Corporate Amenities</label>
+                        <div className="d-flex flex-wrap gap-2">
+                            {[
+                                { key: 'hasWifi', label: 'Wi-Fi' },
+                                { key: 'hasProjector', label: 'Projector' },
+                                { key: 'hasVideoConferencing', label: 'Video Conf' },
+                                { key: 'hasWhiteboard', label: 'Whiteboard' },
+                                { key: 'hasVirtualTour', label: '🌐 360° Tour' }
+                            ].map((amenity) => (
+                                <button 
+                                    key={amenity.key}
+                                    className={`btn btn-sm py-2 px-3 rounded-pill fw-bold border transition-all ${filters[amenity.key] === 'true' ? 'btn-primary border-primary shadow-sm text-white' : 'btn-light border-light-subtle text-dark'}`}
+                                    onClick={() => { setFilters({...filters, [amenity.key]: filters[amenity.key] === 'true' ? '' : 'true'}); setCurrentPage(1); }}
+                                >
+                                    {amenity.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Fixed Footer for Sidebar */}
@@ -410,6 +484,36 @@ const AllVenuesPage = () => {
                                                 <span className="badge bg-white text-dark shadow-sm px-2 py-1 small fw-bold rounded-pill">
                                                     {venue.mahalType}
                                                 </span>
+                                                {venue.bestPriceGuarantee !== false && (
+                                                    <span 
+                                                        className="badge shadow-sm px-2 py-1 rounded-pill fw-bold d-inline-flex align-items-center gap-1"
+                                                        style={{ 
+                                                            background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', 
+                                                            color: '#ffffff',
+                                                            fontSize: '0.62rem',
+                                                            border: '1px solid rgba(255,255,255,0.4)',
+                                                            boxShadow: '0 2px 6px rgba(16, 185, 129, 0.35)'
+                                                        }}
+                                                        title="Guaranteed direct venue price with no hidden markup"
+                                                    >
+                                                        <FaShieldAlt size={9} /> Best Price
+                                                    </span>
+                                                )}
+                                                {venue.virtualTour?.enabled && (venue.virtualTour?.embedUrl || venue.virtualTour?.panoramaImage) && (
+                                                    <span 
+                                                        className="badge shadow-sm px-2 py-1 rounded-pill fw-bold d-inline-flex align-items-center gap-1"
+                                                        style={{ 
+                                                            background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', 
+                                                            color: '#ffffff',
+                                                            fontSize: '0.62rem',
+                                                            border: '1px solid rgba(255,255,255,0.4)',
+                                                            boxShadow: '0 2px 6px rgba(14, 165, 233, 0.35)'
+                                                        }}
+                                                        title="360° Virtual Walkthrough Available"
+                                                    >
+                                                        🌐 360° Tour
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="position-absolute top-0 end-0 m-2 d-flex flex-column align-items-end gap-2">
@@ -468,12 +572,22 @@ const AllVenuesPage = () => {
                                                 </div>
                                             </div>
 
-                                            <button 
-                                                className="btn btn-outline-dark w-100 rounded-pill py-2 fw-bold x-small d-flex align-items-center justify-content-center gap-2 transition-all av-card-btn"
-                                                onClick={(e) => { e.stopPropagation(); handleOpenDetail(venue); }}
-                                            >
-                                                Details <FaChevronRight size={10} />
-                                            </button>
+                                            <div className="d-flex gap-2">
+                                                <button 
+                                                    className={`btn ${compareVenues.includes(venue._id) ? 'btn-danger' : 'btn-outline-danger'} flex-fill rounded-pill py-2 fw-bold x-small d-flex align-items-center justify-content-center gap-2 transition-all`}
+                                                    onClick={(e) => toggleCompare(e, venue._id)}
+                                                >
+                                                    {compareVenues.includes(venue._id) ? <FaCheck size={10} /> : <FaExchangeAlt size={10} />}
+                                                    {compareVenues.includes(venue._id) ? 'Added' : 'Compare'}
+                                                </button>
+                                                
+                                                <button 
+                                                    className="btn btn-dark flex-fill rounded-pill py-2 fw-bold x-small d-flex align-items-center justify-content-center gap-2 transition-all av-card-btn"
+                                                    onClick={(e) => { e.stopPropagation(); handleOpenDetail(venue); }}
+                                                >
+                                                    Details <FaChevronRight size={10} />
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -525,6 +639,7 @@ const AllVenuesPage = () => {
             </div>
 
             <Footer />
+            <SmartVenueFinder show={showSmartFinder} onClose={() => setShowSmartFinder(false)} />
 
             <style>{`
                 .filter-sidebar-slider {

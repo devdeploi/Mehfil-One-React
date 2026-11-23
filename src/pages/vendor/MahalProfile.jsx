@@ -3,7 +3,8 @@ import MahalView from './MahalView';
 import axios from 'axios';
 import { API_URL } from '../../utils/function';
 import { SUBSCRIPTION_PLANS } from '../../utils/constants';
-import { FaBuilding, FaMapMarkerAlt, FaUsers, FaSave, FaImage, FaTrash, FaPlusCircle, FaEdit, FaArrowLeft, FaRupeeSign, FaFilePdf, FaCamera, FaClock, FaCheckCircle, FaExclamationCircle, FaEye, FaEllipsisV, FaTags, FaSnowflake, FaMusic, FaParking, FaChevronCircleUp, FaTint, FaBroom, FaLayerGroup, FaVideo, FaBed, FaUtensils, FaStore, FaPaintBrush, FaCrown } from 'react-icons/fa';
+import { FaBuilding, FaMapMarkerAlt, FaUsers, FaSave, FaImage, FaTrash, FaPlusCircle, FaEdit, FaArrowLeft, FaRupeeSign, FaFilePdf, FaCamera, FaClock, FaCheckCircle, FaExclamationCircle, FaEye, FaEllipsisV, FaTags, FaSnowflake, FaMusic, FaParking, FaChevronCircleUp, FaTint, FaBroom, FaLayerGroup, FaVideo, FaBed, FaUtensils, FaStore, FaPaintBrush, FaCrown, FaCompass, FaRulerCombined, FaCube } from 'react-icons/fa';
+import { FiCheck, FiUploadCloud, FiExternalLink, FiGlobe } from 'react-icons/fi';
 import '../../styles/superadmin/Dashboard.css';
 
 
@@ -43,6 +44,8 @@ const MahalProfile = () => {
     const galleryImagesRef = useRef(null);
     const decorationImagesRef = useRef(null);
     const menuImagesRef = useRef(null);
+    const panoramaImageRef = useRef(null);
+    const floorPlanImageRef = useRef(null);
 
     // Vendor Data for Auto-fill
     const [vendorData, setVendorData] = useState(null);
@@ -122,6 +125,7 @@ const MahalProfile = () => {
         discountMin: '',
         discountMax: '',
         applyGst: false,
+        bestPriceGuarantee: true,
 
         // 5. Availability / Booking
         availableDays: 'All Days', // Default
@@ -153,11 +157,33 @@ const MahalProfile = () => {
         rooms: false,
         roomsPrice: '',
 
+        // 6. Corporate Amenities
+        wifi: false,
+        projector: false,
+        videoConferencing: false,
+        whiteboard: false,
+
         // 7. Images / Media (Mixing Valid URLs and File objects for upload)
         coverImage: null,
         galleryImages: [],
         videoUrl: '',
         brochureUrl: null,
+
+        // 7b. 360° Virtual Walkthrough & Architectural Floor Plan
+        virtualTour: {
+            enabled: false,
+            tourType: 'embed',
+            embedUrl: '',
+            panoramaImage: null
+        },
+        floorPlan: {
+            available: false,
+            image: null,
+            totalSqFt: '',
+            stageDimensions: '',
+            diningSqFt: '',
+            ceilingHeight: ''
+        },
 
         // 8. Decoration Module (Array of items)
         decoration: {
@@ -200,7 +226,10 @@ const MahalProfile = () => {
             notes: ''
         },
 
-        // 12. Terms
+        // 12. All-Inclusive Event Packages
+        eventPackages: [],
+
+        // 13. Terms
         terms: '',
 
     };
@@ -248,7 +277,8 @@ const MahalProfile = () => {
             },
             catering: hall.catering || initialHallState.catering,
             facilities: hall.facilities || {},
-            applyGst: hall.applyGst || false
+            applyGst: hall.applyGst || false,
+            bestPriceGuarantee: hall.bestPriceGuarantee !== undefined ? hall.bestPriceGuarantee : true
         };
 
         // Flatten facilities for frontend toggles if they come as object
@@ -274,6 +304,41 @@ const MahalProfile = () => {
             completeHall.rooms = hall.facilities.rooms;
             completeHall.roomsPrice = hall.facilities.roomsPrice || '';
         }
+
+        if (hall.corporateAmenities) {
+            completeHall.wifi = hall.corporateAmenities.wifi;
+            completeHall.projector = hall.corporateAmenities.projector;
+            completeHall.videoConferencing = hall.corporateAmenities.videoConferencing;
+            completeHall.whiteboard = hall.corporateAmenities.whiteboard;
+        }
+
+        completeHall.eventPackages = (hall.eventPackages || []).map(pkg => ({
+            ...pkg,
+            inclusionsText: Array.isArray(pkg.inclusions) ? pkg.inclusions.join('\n') : (pkg.inclusionsText || '')
+        }));
+
+        completeHall.virtualTour = {
+            enabled: hall.virtualTour?.enabled || false,
+            tourType: hall.virtualTour?.tourType || 'embed',
+            embedUrl: hall.virtualTour?.embedUrl || '',
+            panoramaImage: hall.virtualTour?.panoramaImage || null
+        };
+
+        completeHall.floorPlan = {
+            available: hall.floorPlan?.available || false,
+            image: hall.floorPlan?.image || null,
+            totalSqFt: hall.floorPlan?.totalSqFt || '',
+            stageDimensions: hall.floorPlan?.stageDimensions || '',
+            diningSqFt: hall.floorPlan?.diningSqFt || '',
+            ceilingHeight: hall.floorPlan?.ceilingHeight || ''
+        };
+
+        // Ensure string fields are never null to prevent React uncontrolled input warnings
+        Object.keys(completeHall).forEach(key => {
+            if (completeHall[key] === null && key !== 'coverImage' && key !== 'brochureUrl') {
+                completeHall[key] = '';
+            }
+        });
 
         return completeHall;
     };
@@ -416,6 +481,42 @@ const MahalProfile = () => {
                 ...prev.decoration,
                 items: newItems
             }
+        }));
+    };
+
+    const addEventPackage = () => {
+        setCurrentHall(prev => ({
+            ...prev,
+            eventPackages: [
+                ...(prev.eventPackages || []),
+                {
+                    packageName: '',
+                    tier: 'Gold',
+                    eventType: 'Wedding & Reception',
+                    price: '',
+                    originalPrice: '',
+                    guestCount: 300,
+                    badge: 'Most Popular',
+                    description: '',
+                    inclusionsText: 'Full-Day AC Grand Hall Access\nDeluxe Multi-Course Buffet Catering\nFloral Stage & Mandap Decoration\nProfessional DJ Sound & Wireless Mics\n2 AC Bride & Groom Suites\nPost-Event Cleaning & Dedicated Supervisor'
+                }
+            ]
+        }));
+    };
+
+    const removeEventPackage = (index) => {
+        setCurrentHall(prev => ({
+            ...prev,
+            eventPackages: (prev.eventPackages || []).filter((_, i) => i !== index)
+        }));
+    };
+
+    const handleEventPackageChange = (index, field, value) => {
+        const updated = [...(currentHall.eventPackages || [])];
+        updated[index] = { ...updated[index], [field]: value };
+        setCurrentHall(prev => ({
+            ...prev,
+            eventPackages: updated
         }));
     };
 
@@ -580,8 +681,14 @@ const MahalProfile = () => {
 
         // Append all text fields
         Object.keys(currentHall).forEach(key => {
-            if (['galleryImages', 'coverImage', 'brochureUrl', 'decoration', 'stalls', 'utensils', 'catering', 'facilities', 'terms', 'vendorId', '_id', '__v', 'createdAt', 'updatedAt'].includes(key)) return;
-            formData.append(key, currentHall[key]);
+            if ([
+                'galleryImages', 'coverImage', 'brochureUrl', 'decoration', 'stalls', 
+                'utensils', 'catering', 'facilities', 'corporateAmenities', 'eventPackages', 
+                'virtualTour', 'floorPlan', 'terms', 'vendorId', '_id', '__v', 'createdAt', 'updatedAt'
+            ].includes(key)) return;
+            if (currentHall[key] !== null && currentHall[key] !== undefined) {
+                formData.append(key, currentHall[key]);
+            }
         });
 
         // Facilities Boolean Map
@@ -608,6 +715,14 @@ const MahalProfile = () => {
             cctvPrice: currentHall.cctvPrice || 0
         };
         formData.append('facilities', JSON.stringify(facilities));
+
+        const corporateAmenities = {
+            wifi: currentHall.wifi,
+            projector: currentHall.projector,
+            videoConferencing: currentHall.videoConferencing,
+            whiteboard: currentHall.whiteboard
+        };
+        formData.append('corporateAmenities', JSON.stringify(corporateAmenities));
 
         // Nested JSON modules
         // Clean up File objects from JSON before stringifying (they don't serialize well)
@@ -637,11 +752,49 @@ const MahalProfile = () => {
         formData.append('catering', JSON.stringify({ ...currentHall.catering, menuImages: [] })); // Clean images references
         formData.append('decoration', JSON.stringify(cleanDecoration));
 
+        const formattedEventPackages = (currentHall.eventPackages || []).map(pkg => ({
+            ...pkg,
+            price: Number(pkg.price) || 0,
+            originalPrice: Number(pkg.originalPrice) || (Number(pkg.price) ? Math.round(Number(pkg.price) * 1.25) : 0),
+            guestCount: Number(pkg.guestCount) || 300,
+            inclusions: typeof pkg.inclusionsText === 'string'
+                ? pkg.inclusionsText.split('\n').map(s => s.trim()).filter(Boolean)
+                : (pkg.inclusions || [])
+        }));
+        formData.append('eventPackages', JSON.stringify(formattedEventPackages));
+
+        // Virtual Tour & Floor Plan
+        const cleanVirtualTour = {
+            enabled: Boolean(currentHall.virtualTour?.enabled),
+            tourType: currentHall.virtualTour?.tourType || 'embed',
+            embedUrl: currentHall.virtualTour?.embedUrl || '',
+            panoramaImage: typeof currentHall.virtualTour?.panoramaImage === 'string' ? currentHall.virtualTour.panoramaImage : ''
+        };
+        formData.append('virtualTour', JSON.stringify(cleanVirtualTour));
+
+        const cleanFloorPlan = {
+            available: Boolean(currentHall.floorPlan?.available),
+            image: typeof currentHall.floorPlan?.image === 'string' ? currentHall.floorPlan.image : '',
+            totalSqFt: Number(currentHall.floorPlan?.totalSqFt) || 0,
+            stageDimensions: currentHall.floorPlan?.stageDimensions || '',
+            diningSqFt: Number(currentHall.floorPlan?.diningSqFt) || 0,
+            ceilingHeight: currentHall.floorPlan?.ceilingHeight || ''
+        };
+        formData.append('floorPlan', JSON.stringify(cleanFloorPlan));
+
         formData.append('terms', currentHall.terms);
 
         // Append Files
         if (currentHall.coverImage && currentHall.coverImage.preview) {
             formData.append('coverImage', currentHall.coverImage);
+        }
+
+        if (currentHall.virtualTour?.panoramaImage && currentHall.virtualTour.panoramaImage.preview) {
+            formData.append('panoramaImage', currentHall.virtualTour.panoramaImage);
+        }
+
+        if (currentHall.floorPlan?.image && currentHall.floorPlan.image.preview) {
+            formData.append('floorPlanImage', currentHall.floorPlan.image);
         }
 
         if (currentHall.brochureUrl && currentHall.brochureUrl.preview) {
@@ -1133,6 +1286,26 @@ const MahalProfile = () => {
                                                         />
                                                     </div>
                                                 </div>
+                                                <div className="col-md-6 d-flex align-items-center mt-4">
+                                                    <div className="form-check form-switch p-3 border rounded-3 w-100 bg-white shadow-sm d-flex justify-content-between align-items-center">
+                                                        <div>
+                                                            <label className="form-check-label fw-bold small text-dark m-0 d-block" htmlFor="bestPriceGuarantee">
+                                                                🛡️ Best Price Guarantee Badge
+                                                            </label>
+                                                            <span className="text-muted" style={{ fontSize: '11px' }}>Verified direct pricing assurance badge</span>
+                                                        </div>
+                                                        <input 
+                                                            className="form-check-input ms-3" 
+                                                            style={{ width: '2.5em', height: '1.25em' }} 
+                                                            type="checkbox" 
+                                                            role="switch" 
+                                                            id="bestPriceGuarantee" 
+                                                            name="bestPriceGuarantee" 
+                                                            checked={currentHall.bestPriceGuarantee} 
+                                                            onChange={handleFormChange} 
+                                                        />
+                                                    </div>
+                                                </div>
                                                 <div className="col-12"><label className="form-label fw-bold small text-secondary">Refund Policy</label><textarea className="form-control" style={inputStyle} rows="2" name="refundPolicy" value={currentHall.refundPolicy} onChange={handleFormChange}></textarea></div>
                                             </div>
                                         </div>
@@ -1382,6 +1555,37 @@ const MahalProfile = () => {
                                         </div>
                                     </div>
 
+                                    {/* 6a. Corporate Amenities */}
+                                    <div className="col-12 col-xl-10">
+                                        <div className="card border-0 shadow-sm rounded-4 p-4">
+                                            <h4 style={sectionTitleStyle}>6a. Corporate Amenities</h4>
+                                            <div className="row g-3">
+                                                {[
+                                                    { key: 'wifi', label: 'High-Speed Wi-Fi', desc: 'Dedicated bandwidth for meetings' },
+                                                    { key: 'projector', label: 'Projector & LED Walls', desc: 'Visual aids and displays' },
+                                                    { key: 'videoConferencing', label: 'Video Conferencing', desc: 'Hybrid meeting support' },
+                                                    { key: 'whiteboard', label: 'Whiteboards & Flipcharts', desc: 'Interactive session tools' }
+                                                ].map(amenity => (
+                                                    <div className="col-md-6" key={amenity.key}>
+                                                        <div className="p-3 rounded-4 border bg-light d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
+                                                            <div className="d-flex align-items-center gap-3">
+                                                                <div>
+                                                                    <h6 className="fw-bold mb-0 small">{amenity.label}</h6>
+                                                                    <p className="text-muted mb-0" style={{ fontSize: '0.65rem' }}>{amenity.desc}</p>
+                                                                </div>
+                                                            </div>
+                                                            <div className="d-flex align-items-center gap-2">
+                                                                <div className="form-check form-switch mb-0">
+                                                                    <input className="form-check-input" type="checkbox" role="switch" id={amenity.key} name={amenity.key} checked={currentHall[amenity.key]} onChange={handleFormChange} />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     {/* 7. Images / Media (Mixing Valid URLs and File objects for upload) */}
                                     <div className="col-12 col-xl-10"><div className="card border-0 shadow-sm rounded-4 p-4 position-relative">
                                         {imageLoading && (
@@ -1392,6 +1596,283 @@ const MahalProfile = () => {
                                             </div>
                                         )}
                                         <h4 style={sectionTitleStyle}>7. Images / Media</h4><div className="row g-4"><div className="col-md-4"><label className="form-label fw-bold small text-secondary mb-2">Main Cover Image <span className="text-danger">*</span></label><div className="position-relative rounded-3 bg-light border d-flex align-items-center justify-content-center" style={{ height: '200px', cursor: 'pointer' }} onClick={() => coverImageRef.current.click()}>{currentHall.coverImage ? (<img src={getPreview(currentHall.coverImage)} alt="Cover" className="w-100 h-100 object-fit-cover rounded-3" />) : (<div className="text-center text-muted"><FaCamera size={24} /><p className="small mb-0 mt-2">Upload Cover</p></div>)}</div><input type="file" ref={coverImageRef} accept="image/*" className="d-none" onChange={(e) => handleFileChange(e, 'coverImage')} /></div><div className="col-md-8"><div className="d-flex justify-content-between align-items-center mb-2"><label className="form-label fw-bold small text-secondary mb-0">Gallery Images (min 3) <span className="text-danger">*</span></label><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => galleryImagesRef.current.click()}>+ Add Images</button></div><div className="d-flex gap-2 overflow-auto pb-2" style={{ whiteSpace: 'nowrap' }}>{currentHall.galleryImages.map((img, idx) => (<div key={idx} className="position-relative d-inline-block" style={{ width: '120px', height: '100px' }}><img src={getPreview(img)} alt="Gallery" className="w-100 h-100 object-fit-cover rounded shadow-sm border" /><button type="button" className="btn btn-danger btn-sm p-0 position-absolute top-0 end-0 m-1 rounded-circle" style={{ width: '20px', height: '20px' }} onClick={() => removeImage(idx, 'galleryImages')}><FaTrash size={10} /></button></div>))}</div><input type="file" ref={galleryImagesRef} accept="image/*" className="d-none" multiple onChange={(e) => handleFileChange(e, 'galleryImages')} /></div><div className="col-md-6"><label className="form-label fw-bold small text-secondary">Video URL (YouTube/Drive)</label><input type="url" className="form-control" style={inputStyle} name="videoUrl" value={currentHall.videoUrl} onChange={handleFormChange} /></div><div className="col-md-6"><label className="form-label fw-bold small text-secondary">Brochure PDF (Optional)</label><input type="file" className="form-control" style={inputStyle} accept=".pdf" onChange={(e) => handleFileChange(e, 'brochureUrl')} /></div></div></div></div>
+
+                                    {/* 7b. 360° Virtual Walkthrough & Architectural Floor Plan */}
+                                    <div className="col-12 col-xl-10">
+                                        <div className="card border-0 shadow-sm rounded-4 p-4">
+                                            {/* Section Header */}
+                                            <div className="d-flex flex-wrap justify-content-between align-items-center mb-3">
+                                                <div>
+                                                    <h4 style={{ ...sectionTitleStyle, borderBottom: 'none', marginBottom: '2px' }}>
+                                                        7b. 360° Virtual Walkthrough & Floor Plan
+                                                    </h4>
+                                                    <p className="text-muted small mb-0">
+                                                        Enable interactive 360° virtual tours and architectural floor plan specifications.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {/* --- Sub-part 1: 360° Virtual Walkthrough --- */}
+                                            <div className="border-top pt-3 pb-2">
+                                                <div className="d-flex justify-content-between align-items-center mb-3">
+                                                    <div>
+                                                        <h6 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                                            <FaCompass className="text-danger" size={15} /> 360° Virtual Walkthrough
+                                                        </h6>
+                                                        <span className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                                            Allow customers to take an interactive virtual tour (Matterport / Kuula / 360° Panorama).
+                                                        </span>
+                                                    </div>
+                                                    <div className="form-check form-switch mb-0">
+                                                        <input 
+                                                            className="form-check-input" 
+                                                            type="checkbox" 
+                                                            role="switch" 
+                                                            id="vtEnabled" 
+                                                            name="enabled" 
+                                                            checked={currentHall.virtualTour?.enabled || false} 
+                                                            onChange={(e) => handleFormChange(e, 'virtualTour')} 
+                                                        />
+                                                        <label className="form-check-label fw-bold small ms-1" htmlFor="vtEnabled">
+                                                            Available?
+                                                        </label>
+                                                    </div>
+                                                </div>
+
+                                                {currentHall.virtualTour?.enabled && (
+                                                    <div className="row g-3 pt-2">
+                                                        <div className="col-md-5">
+                                                            <label className="form-label fw-bold small text-secondary">Walkthrough Mode</label>
+                                                            <select 
+                                                                className="form-select" 
+                                                                style={inputStyle}
+                                                                name="tourType"
+                                                                value={currentHall.virtualTour?.tourType || 'panorama'}
+                                                                onChange={(e) => handleFormChange(e, 'virtualTour')}
+                                                            >
+                                                                <option value="panorama">Equirectangular 360° Photo (3D WebGL - Direct In-App)</option>
+                                                                <option value="embed">3rd-Party Embed (Matterport / Kuula)</option>
+                                                            </select>
+                                                        </div>
+
+                                                        {(currentHall.virtualTour?.tourType || 'embed') === 'embed' ? (
+                                                            <div className="col-md-7">
+                                                                <label className="form-label fw-bold small text-secondary">
+                                                                    Embed Link / Iframe URL <span className="text-danger">*</span>
+                                                                </label>
+                                                                <input 
+                                                                    type="url" 
+                                                                    className="form-control" 
+                                                                    style={inputStyle}
+                                                                    name="embedUrl" 
+                                                                    value={currentHall.virtualTour?.embedUrl || ''} 
+                                                                    placeholder="e.g. https://my.matterport.com/show/?m=... or https://kuula.co/share/..."
+                                                                    onChange={(e) => handleFormChange(e, 'virtualTour')}
+                                                                />
+                                                                <span className="text-muted small" style={{ fontSize: '0.72rem' }}>
+                                                                    Paste embed code or link from Matterport, Kuula, YouTube 360, or Google Maps (Tip: In Google Maps, click ⋮ &gt; "Share or embed image" &gt; "Embed a map" &gt; Copy HTML).
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="col-md-7">
+                                                                <label className="form-label fw-bold small text-secondary d-block">
+                                                                    360° Spherical Panoramic Image (JPG / PNG, 2:1 Ratio)
+                                                                </label>
+                                                                {currentHall.virtualTour?.panoramaImage ? (
+                                                                    <div className="d-flex align-items-center gap-3">
+                                                                        <div className="position-relative" style={{ width: '140px', height: '80px' }}>
+                                                                            <img 
+                                                                                src={getPreview(currentHall.virtualTour.panoramaImage)} 
+                                                                                alt="360 Panorama" 
+                                                                                className="w-100 h-100 object-fit-cover rounded border shadow-xs" 
+                                                                            />
+                                                                            <button 
+                                                                                type="button" 
+                                                                                className="btn btn-danger btn-sm p-0 position-absolute top-0 end-0 m-1 rounded-circle"
+                                                                                style={{ width: '20px', height: '20px' }}
+                                                                                onClick={() => setCurrentHall(prev => ({ ...prev, virtualTour: { ...prev.virtualTour, panoramaImage: null } }))}
+                                                                            >
+                                                                                <FaTrash size={10} />
+                                                                            </button>
+                                                                        </div>
+                                                                        <button 
+                                                                            type="button" 
+                                                                            className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                                            onClick={() => panoramaImageRef.current.click()}
+                                                                        >
+                                                                            Replace 360° Image
+                                                                        </button>
+                                                                    </div>
+                                                                ) : (
+                                                                    <div>
+                                                                        <button 
+                                                                            type="button" 
+                                                                            className="btn btn-sm btn-outline-danger rounded-pill px-3 py-1.5 fw-bold"
+                                                                            onClick={() => panoramaImageRef.current.click()}
+                                                                        >
+                                                                            <FaCamera className="me-1.5" /> Upload 360° Panoramic Photo
+                                                                        </button>
+                                                                        <span className="text-muted d-block mt-1" style={{ fontSize: '0.72rem' }}>
+                                                                            Upload equirectangular spherical photo (e.g., 4096×2048).
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                                <input 
+                                                                    type="file" 
+                                                                    ref={panoramaImageRef} 
+                                                                    accept="image/*" 
+                                                                    className="d-none" 
+                                                                    onChange={(e) => handleFileChange(e, 'panoramaImage', 'virtualTour')} 
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* --- Sub-part 2: Architectural Floor Plan & Spatial Specs --- */}
+                                            <div className="border-top pt-4 mt-3">
+                                                <div className="d-flex justify-content-between align-items-center mb-3">
+                                                    <div>
+                                                        <h6 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                                            <FaRulerCombined className="text-primary" size={14} /> Architectural Floor Plan & Spatial Dimensions
+                                                        </h6>
+                                                        <span className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                                            Provide verified spatial specs and 2D schematic blueprint for event planners.
+                                                        </span>
+                                                    </div>
+                                                    <div className="form-check form-switch mb-0">
+                                                        <input 
+                                                            className="form-check-input" 
+                                                            type="checkbox" 
+                                                            role="switch" 
+                                                            id="fpAvailable" 
+                                                            name="available" 
+                                                            checked={currentHall.floorPlan?.available || false} 
+                                                            onChange={(e) => handleFormChange(e, 'floorPlan')} 
+                                                        />
+                                                        <label className="form-check-label fw-bold small ms-1" htmlFor="fpAvailable">
+                                                            Available?
+                                                        </label>
+                                                    </div>
+                                                </div>
+
+                                                {currentHall.floorPlan?.available && (
+                                                    <div className="pt-2">
+                                                        {/* 4 Cleanly Aligned Dimensions */}
+                                                        <div className="row g-3 mb-3">
+                                                            <div className="col-md-3">
+                                                                <label className="form-label fw-bold small text-secondary">Total Covered Area (Sq.Ft)</label>
+                                                                <input 
+                                                                    type="number" 
+                                                                    className="form-control" 
+                                                                    style={inputStyle} 
+                                                                    name="totalSqFt" 
+                                                                    value={currentHall.floorPlan?.totalSqFt || ''} 
+                                                                    placeholder="e.g. 15000" 
+                                                                    onChange={(e) => handleFormChange(e, 'floorPlan')} 
+                                                                />
+                                                            </div>
+
+                                                            <div className="col-md-3">
+                                                                <label className="form-label fw-bold small text-secondary">Stage / Dais Dimensions</label>
+                                                                <input 
+                                                                    type="text" 
+                                                                    className="form-control" 
+                                                                    style={inputStyle} 
+                                                                    name="stageDimensions" 
+                                                                    value={currentHall.floorPlan?.stageDimensions || ''} 
+                                                                    placeholder="e.g. 40ft x 25ft" 
+                                                                    onChange={(e) => handleFormChange(e, 'floorPlan')} 
+                                                                />
+                                                            </div>
+
+                                                            <div className="col-md-3">
+                                                                <label className="form-label fw-bold small text-secondary">Dining Hall Area (Sq.Ft)</label>
+                                                                <input 
+                                                                    type="number" 
+                                                                    className="form-control" 
+                                                                    style={inputStyle} 
+                                                                    name="diningSqFt" 
+                                                                    value={currentHall.floorPlan?.diningSqFt || ''} 
+                                                                    placeholder="e.g. 6000" 
+                                                                    onChange={(e) => handleFormChange(e, 'floorPlan')} 
+                                                                />
+                                                            </div>
+
+                                                            <div className="col-md-3">
+                                                                <label className="form-label fw-bold small text-secondary">Ceiling Clearance Height</label>
+                                                                <input 
+                                                                    type="text" 
+                                                                    className="form-control" 
+                                                                    style={inputStyle} 
+                                                                    name="ceilingHeight" 
+                                                                    value={currentHall.floorPlan?.ceilingHeight || ''} 
+                                                                    placeholder="e.g. 18 ft" 
+                                                                    onChange={(e) => handleFormChange(e, 'floorPlan')} 
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Architectural Blueprint Image Upload */}
+                                                        <div className="col-12 mt-2">
+                                                            <label className="form-label fw-bold small text-secondary d-block mb-2">
+                                                                Architectural Blueprint / Layout Image
+                                                            </label>
+
+                                                            {currentHall.floorPlan?.image ? (
+                                                                <div className="d-flex align-items-center gap-3">
+                                                                    <div className="position-relative" style={{ width: '150px', height: '100px' }}>
+                                                                        <img 
+                                                                            src={getPreview(currentHall.floorPlan.image)} 
+                                                                            alt="Blueprint Preview" 
+                                                                            className="w-100 h-100 object-fit-contain rounded border bg-dark p-1 shadow-sm" 
+                                                                        />
+                                                                        <button 
+                                                                            type="button" 
+                                                                            className="btn btn-danger btn-sm p-0 position-absolute top-0 end-0 m-1 rounded-circle"
+                                                                            style={{ width: '20px', height: '20px' }}
+                                                                            onClick={() => setCurrentHall(prev => ({ ...prev, floorPlan: { ...prev.floorPlan, image: null } }))}
+                                                                        >
+                                                                            <FaTrash size={10} />
+                                                                        </button>
+                                                                    </div>
+                                                                    <button 
+                                                                        type="button" 
+                                                                        className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                                        onClick={() => floorPlanImageRef.current.click()}
+                                                                    >
+                                                                        Replace Blueprint
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <div>
+                                                                    <button 
+                                                                        type="button" 
+                                                                        className="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-bold"
+                                                                        onClick={() => floorPlanImageRef.current.click()}
+                                                                    >
+                                                                        <FaRulerCombined className="me-1.5" /> Upload Blueprint Image (JPG/PNG)
+                                                                    </button>
+                                                                    <span className="text-muted d-block mt-1" style={{ fontSize: '0.72rem' }}>
+                                                                        Upload a 2D CAD blueprint or schematic floor layout for interactive zoom and review.
+                                                                    </span>
+                                                                </div>
+                                                            )}
+
+                                                            <input 
+                                                                type="file" 
+                                                                ref={floorPlanImageRef} 
+                                                                accept="image/*" 
+                                                                className="d-none" 
+                                                                onChange={(e) => handleFileChange(e, 'image', 'floorPlan')} 
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
 
                                     {/* 8. Decoration Module (REFACTORED for Multiple Types) */}
                                     <div className="col-12 col-xl-10">
@@ -1517,10 +1998,178 @@ const MahalProfile = () => {
                                         </div>
                                     </div>
 
-                                    {/* 12. Terms (No checkbox mandatory) */}
+                                    {/* 12. All-Inclusive Event Packages */}
+                                    <div className="col-12 col-xl-10">
+                                        <div className="card border-0 shadow-sm rounded-4 p-4">
+                                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                                <div>
+                                                    <h4 style={{ ...sectionTitleStyle, borderBottom: 'none', marginBottom: '2px' }}>12. All-Inclusive Event Packages</h4>
+                                                    <p className="text-muted small mb-0">Create turnkey bundles combining Hall + Food + Decor + AV at an attractive discounted package rate.</p>
+                                                </div>
+                                                <button type="button" className="btn btn-sm btn-outline-danger rounded-pill fw-bold px-3" onClick={addEventPackage}>
+                                                    + Add Event Package
+                                                </button>
+                                            </div>
+
+                                            {(!currentHall.eventPackages || currentHall.eventPackages.length === 0) ? (
+                                                <div className="p-4 rounded-3 bg-light text-center border">
+                                                    <p className="text-muted small mb-2">No event packages configured yet.</p>
+                                                    <button type="button" className="btn btn-sm btn-danger rounded-pill px-3 py-1.5 fw-bold" onClick={addEventPackage}>
+                                                        + Create First Package
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <div className="d-flex flex-column gap-3 border-top pt-3">
+                                                    {currentHall.eventPackages.map((pkg, idx) => {
+                                                        const price = Number(pkg.price) || 0;
+                                                        const orig = Number(pkg.originalPrice) || 0;
+                                                        const savings = orig > price ? orig - price : 0;
+                                                        const savingsPct = orig > price ? Math.round((savings / orig) * 100) : 0;
+
+                                                        return (
+                                                            <div key={idx} className="p-3.5 rounded-4 bg-light border position-relative">
+                                                                <button 
+                                                                    type="button" 
+                                                                    className="btn btn-sm btn-danger position-absolute top-0 end-0 m-3 rounded-circle d-flex align-items-center justify-content-center"
+                                                                    style={{ width: '28px', height: '28px' }}
+                                                                    onClick={() => removeEventPackage(idx)}
+                                                                >
+                                                                    <FaTrash size={12} />
+                                                                </button>
+
+                                                                <div className="d-flex align-items-center gap-2 mb-3">
+                                                                    <span className="badge bg-dark rounded-pill px-2.5 py-1 fw-bold text-white">
+                                                                        Package #{idx + 1}
+                                                                    </span>
+                                                                    <span className="badge rounded-pill px-2.5 py-1 fw-bold" style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
+                                                                        {pkg.tier || 'Gold'} Tier
+                                                                    </span>
+                                                                    {savings > 0 && (
+                                                                        <span className="badge rounded-pill px-2.5 py-1 fw-bold" style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                                                                            Save ₹{savings.toLocaleString('en-IN')} ({savingsPct}% OFF)
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="row g-3">
+                                                                    <div className="col-md-5">
+                                                                        <label className="form-label fw-bold small text-secondary">Package Name *</label>
+                                                                        <input 
+                                                                            type="text" 
+                                                                            className="form-control" 
+                                                                            style={inputStyle} 
+                                                                            placeholder="e.g. Royal Wedding Grandeur" 
+                                                                            value={pkg.packageName || ''} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'packageName', e.target.value)} 
+                                                                            required 
+                                                                        />
+                                                                    </div>
+                                                                    <div className="col-md-3">
+                                                                        <label className="form-label fw-bold small text-secondary">Package Tier</label>
+                                                                        <select 
+                                                                            className="form-select" 
+                                                                            style={inputStyle} 
+                                                                            value={pkg.tier || 'Gold'} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'tier', e.target.value)}
+                                                                        >
+                                                                            <option value="Silver">Silver</option>
+                                                                            <option value="Gold">Gold</option>
+                                                                            <option value="Platinum">Platinum</option>
+                                                                            <option value="Custom">Custom</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div className="col-md-4">
+                                                                        <label className="form-label fw-bold small text-secondary">Event Type</label>
+                                                                        <select 
+                                                                            className="form-select" 
+                                                                            style={inputStyle} 
+                                                                            value={pkg.eventType || 'Wedding & Reception'} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'eventType', e.target.value)}
+                                                                        >
+                                                                            <option value="Wedding & Reception">Wedding & Reception</option>
+                                                                            <option value="Reception Special">Reception Special</option>
+                                                                            <option value="Birthday & Anniversary">Birthday & Anniversary</option>
+                                                                            <option value="Corporate Offsite">Corporate Offsite</option>
+                                                                            <option value="Social Gathering">Social Gathering</option>
+                                                                        </select>
+                                                                    </div>
+
+                                                                    <div className="col-md-3">
+                                                                        <label className="form-label fw-bold small text-secondary">Bundled Price (₹) *</label>
+                                                                        <input 
+                                                                            type="number" 
+                                                                            className="form-control" 
+                                                                            style={inputStyle} 
+                                                                            placeholder="e.g. 195000" 
+                                                                            value={pkg.price || ''} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'price', e.target.value)} 
+                                                                            required 
+                                                                        />
+                                                                    </div>
+                                                                    <div className="col-md-3">
+                                                                        <label className="form-label fw-bold small text-secondary">Itemized Value (₹)</label>
+                                                                        <input 
+                                                                            type="number" 
+                                                                            className="form-control" 
+                                                                            style={inputStyle} 
+                                                                            placeholder="e.g. 245000" 
+                                                                            value={pkg.originalPrice || ''} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'originalPrice', e.target.value)} 
+                                                                        />
+                                                                    </div>
+                                                                    <div className="col-md-3">
+                                                                        <label className="form-label fw-bold small text-secondary">Guests Included</label>
+                                                                        <input 
+                                                                            type="number" 
+                                                                            className="form-control" 
+                                                                            style={inputStyle} 
+                                                                            placeholder="e.g. 300" 
+                                                                            value={pkg.guestCount || 300} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'guestCount', e.target.value)} 
+                                                                        />
+                                                                    </div>
+                                                                    <div className="col-md-3">
+                                                                        <label className="form-label fw-bold small text-secondary">Promotional Ribbon</label>
+                                                                        <select 
+                                                                            className="form-select" 
+                                                                            style={inputStyle} 
+                                                                            value={pkg.badge || 'Most Popular'} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'badge', e.target.value)}
+                                                                        >
+                                                                            <option value="Most Popular">Most Popular</option>
+                                                                            <option value="Best Value">Best Value</option>
+                                                                            <option value="Luxury Pick">Luxury Pick</option>
+                                                                            <option value="Special Offer">Special Offer</option>
+                                                                        </select>
+                                                                    </div>
+
+                                                                    <div className="col-12">
+                                                                        <label className="form-label fw-bold small text-secondary d-flex justify-content-between">
+                                                                            <span>Included Deliverables (One per line)</span>
+                                                                            <span className="text-muted fw-normal" style={{ fontSize: '0.72rem' }}>Press Enter to add new deliverable</span>
+                                                                        </label>
+                                                                        <textarea 
+                                                                            className="form-control" 
+                                                                            style={inputStyle} 
+                                                                            rows="4" 
+                                                                            placeholder="Full-Day AC Grand Hall Access&#10;Deluxe 3-Course Buffet Lunch&#10;Floral Stage & Mandap Decor&#10;DJ Sound System & Wireless Mics&#10;2 AC Bride/Groom Dressing Suites" 
+                                                                            value={pkg.inclusionsText || ''} 
+                                                                            onChange={(e) => handleEventPackageChange(idx, 'inclusionsText', e.target.value)} 
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* 13. Terms (No checkbox mandatory) */}
                                     <div className="col-12 col-xl-10 mx-auto">
                                         <div className="card border-0 shadow-sm rounded-4 p-4">
-                                            <h4 style={sectionTitleStyle}>12. Terms & Conditions</h4>
+                                            <h4 style={sectionTitleStyle}>13. Terms & Conditions</h4>
                                             <div className="row g-3">
                                                 <div className="col-12">
                                                     <label className="form-label fw-bold small text-secondary">Terms & Conditions <span className="text-danger">*</span></label>

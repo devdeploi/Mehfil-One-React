@@ -33,8 +33,9 @@ import InstallPrompt from './components/InstallPrompt';
 
 
 import AllVenuesPage from './pages/landing/AllVenuesPage';
-
+import ComparePage from './pages/landing/ComparePage';
 import ResourcePage from './pages/landing/ResourcePage';
+import CompareTray from './components/CompareTray';
 
 function App() {
   const [currentSocket, setCurrentSocket] = useState(null);
@@ -77,10 +78,12 @@ function App() {
   return (
     <BrowserRouter>
       <InstallPrompt />
+      <CompareTray />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/venue/:id" element={<VenueDetailsPage />} />
         <Route path="/all-venues" element={<AllVenuesPage />} />
+        <Route path="/compare" element={<ComparePage />} />
         <Route path="/9fe66b121b3e4c9cabe51b36d5bbcaed/login" element={<SuperAdminLogin />} />
         <Route path="/vendor/login" element={<VendorLogin />} />
         <Route path="/vendor/register" element={<VendorRegistration />} />

@@ -121,6 +121,7 @@ const MahalView = ({ currentHall, onEdit }) => {
                                         <label className="fw-bold text-secondary small d-block">Refund Policy</label>
                                         <p className="mb-0 small">{currentHall.refundPolicy || '-'}</p>
                                     </div>
+                                    <InfoItem label="Best Price Guarantee" value={currentHall.bestPriceGuarantee !== false ? '🛡️ Active (Guaranteed Best Rate)' : 'Inactive'} />
                                 </div>
                             </div>
 
@@ -153,6 +154,21 @@ const MahalView = ({ currentHall, onEdit }) => {
                                 </div>
                             </div>
 
+                            {/* 6. Corporate Amenities View */}
+                            <div className="card border-0 shadow-sm rounded-4 p-4">
+                                <h4 style={sectionTitleStyle}>6. Corporate Amenities</h4>
+                                <div className="d-flex flex-wrap gap-2">
+                                    {['wifi', 'projector', 'videoConferencing', 'whiteboard'].map(key => (
+                                        currentHall[key] && (
+                                            <span key={key} className="badge bg-primary bg-opacity-10 text-primary border border-primary px-3 py-2 rounded-pill">
+                                                <FaCheckCircle className="me-1" /> {key.replace(/([A-Z])/g, ' $1').trim().replace(/^\w/, c => c.toUpperCase())}
+                                            </span>
+                                        )
+                                    ))}
+                                    {!['wifi', 'projector', 'videoConferencing', 'whiteboard'].some(k => currentHall[k]) && <span className="text-muted">No corporate amenities listed.</span>}
+                                </div>
+                            </div>
+
                             {/* 7. Gallery / Media View */}
                             <div className="card border-0 shadow-sm rounded-4 p-4">
                                 <h4 style={sectionTitleStyle}>7. Gallery & Media</h4>
@@ -178,6 +194,73 @@ const MahalView = ({ currentHall, onEdit }) => {
                                             <a href={getPreview(currentHall.brochureUrl)} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-danger"><FaFilePdf className="me-1" /> View Brochure</a>
                                         </div>
                                     )}
+                                </div>
+                            </div>
+
+                            {/* 7b. Virtual Tour & Floor Plan View */}
+                            <div className="card border-0 shadow-sm rounded-4 p-4">
+                                <h4 style={sectionTitleStyle}>7b. 360° Virtual Walkthrough & Floor Plan</h4>
+                                <div className="row g-4">
+                                    {/* Virtual Tour Status */}
+                                    <div className="col-md-6 border-end">
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="fw-bold text-secondary small">360° Virtual Tour</span>
+                                            <span className={`badge rounded-pill ${currentHall.virtualTour?.enabled ? 'bg-success' : 'bg-secondary'}`}>
+                                                {currentHall.virtualTour?.enabled ? 'Active' : 'Disabled'}
+                                            </span>
+                                        </div>
+                                        {currentHall.virtualTour?.enabled ? (
+                                            <div>
+                                                <p className="small text-muted mb-1">
+                                                    Mode: <strong className="text-dark">{currentHall.virtualTour.tourType === 'embed' ? '3rd-Party Embed' : '360° Panorama Photo'}</strong>
+                                                </p>
+                                                {currentHall.virtualTour.tourType === 'embed' ? (
+                                                    <p className="small text-truncate mb-0">
+                                                        <a href={currentHall.virtualTour.embedUrl} target="_blank" rel="noopener noreferrer" className="text-danger fw-medium">
+                                                            {currentHall.virtualTour.embedUrl || 'No embed URL'}
+                                                        </a>
+                                                    </p>
+                                                ) : (
+                                                    currentHall.virtualTour.panoramaImage && (
+                                                        <img 
+                                                            src={getPreview(currentHall.virtualTour.panoramaImage)} 
+                                                            alt="360 Panorama" 
+                                                            className="rounded border mt-2" 
+                                                            style={{ width: '140px', height: '70px', objectFit: 'cover' }} 
+                                                        />
+                                                    )
+                                                )}
+                                            </div>
+                                        ) : <p className="text-muted small fst-italic mb-0">No virtual tour configured.</p>}
+                                    </div>
+
+                                    {/* Floor Plan Status */}
+                                    <div className="col-md-6">
+                                        <div className="d-flex align-items-center justify-content-between mb-2">
+                                            <span className="fw-bold text-secondary small">Architectural Floor Plan</span>
+                                            <span className={`badge rounded-pill ${currentHall.floorPlan?.available ? 'bg-primary' : 'bg-secondary'}`}>
+                                                {currentHall.floorPlan?.available ? 'Active' : 'Disabled'}
+                                            </span>
+                                        </div>
+                                        {currentHall.floorPlan?.available ? (
+                                            <div>
+                                                <div className="row g-2 small text-muted mb-2">
+                                                    <div className="col-6">Total Area: <strong className="text-dark">{currentHall.floorPlan.totalSqFt ? `${currentHall.floorPlan.totalSqFt} sq.ft` : '-'}</strong></div>
+                                                    <div className="col-6">Stage: <strong className="text-dark">{currentHall.floorPlan.stageDimensions || '-'}</strong></div>
+                                                    <div className="col-6">Dining: <strong className="text-dark">{currentHall.floorPlan.diningSqFt ? `${currentHall.floorPlan.diningSqFt} sq.ft` : '-'}</strong></div>
+                                                    <div className="col-6">Ceiling: <strong className="text-dark">{currentHall.floorPlan.ceilingHeight || '-'}</strong></div>
+                                                </div>
+                                                {currentHall.floorPlan.image && (
+                                                    <img 
+                                                        src={getPreview(currentHall.floorPlan.image)} 
+                                                        alt="Floor Plan" 
+                                                        className="rounded border bg-dark p-1" 
+                                                        style={{ width: '120px', height: '80px', objectFit: 'contain' }} 
+                                                    />
+                                                )}
+                                            </div>
+                                        ) : <p className="text-muted small fst-italic mb-0">No architectural layout configured.</p>}
+                                    </div>
                                 </div>
                             </div>
 
@@ -254,9 +337,55 @@ const MahalView = ({ currentHall, onEdit }) => {
                                 )}
                             </div>
 
-                            {/* 12. Terms View */}
+                            {/* 12. All-Inclusive Event Packages View */}
                             <div className="card border-0 shadow-sm rounded-4 p-4">
-                                <h4 style={sectionTitleStyle}>12. Terms & Conditions</h4>
+                                <h4 style={sectionTitleStyle}>12. All-Inclusive Event Packages</h4>
+                                {currentHall.eventPackages && currentHall.eventPackages.length > 0 ? (
+                                    <div className="row g-3">
+                                        {currentHall.eventPackages.map((pkg, idx) => (
+                                            <div key={idx} className="col-md-6">
+                                                <div className="p-3.5 rounded-4 bg-light border h-100">
+                                                    <div className="d-flex justify-content-between align-items-center mb-2">
+                                                        <span className="badge bg-danger rounded-pill px-2.5 py-1 text-white fw-bold small">
+                                                            {pkg.tier || 'Gold'} Tier
+                                                        </span>
+                                                        <span className="badge bg-white text-dark border rounded-pill px-2.5 py-1 small fw-semibold">
+                                                            {pkg.eventType}
+                                                        </span>
+                                                    </div>
+                                                    <h6 className="fw-bold text-dark mb-1">{pkg.packageName}</h6>
+                                                    <div className="d-flex align-items-baseline gap-2 mb-2">
+                                                        <span className="fs-5 fw-bold text-dark">₹{Number(pkg.price).toLocaleString('en-IN')}</span>
+                                                        {pkg.originalPrice > pkg.price && (
+                                                            <span className="text-muted small text-decoration-line-through">₹{Number(pkg.originalPrice).toLocaleString('en-IN')}</span>
+                                                        )}
+                                                        <span className="text-muted x-small">({pkg.guestCount || 300} Guests)</span>
+                                                    </div>
+                                                    {pkg.inclusions && pkg.inclusions.length > 0 && (
+                                                        <ul className="list-unstyled mb-0 d-flex flex-column gap-1 small text-secondary" style={{ fontSize: '0.78rem' }}>
+                                                            {pkg.inclusions.slice(0, 4).map((inc, i) => (
+                                                                <li key={i} className="d-flex align-items-center gap-1.5">
+                                                                    <FaCheckCircle className="text-success flex-shrink-0" size={11} />
+                                                                    <span>{inc}</span>
+                                                                </li>
+                                                            ))}
+                                                            {pkg.inclusions.length > 4 && (
+                                                                <li className="text-muted fst-italic">+ {pkg.inclusions.length - 4} more inclusions</li>
+                                                            )}
+                                                        </ul>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="text-muted fst-italic mb-0">No all-inclusive event packages configured.</p>
+                                )}
+                            </div>
+
+                            {/* 13. Terms View */}
+                            <div className="card border-0 shadow-sm rounded-4 p-4">
+                                <h4 style={sectionTitleStyle}>13. Terms & Conditions</h4>
                                 <p className="small text-dark bg-white p-3 rounded border mb-0" style={{ whiteSpace: 'pre-wrap' }}>{currentHall.terms || 'No terms specified.'}</p>
                             </div>
 

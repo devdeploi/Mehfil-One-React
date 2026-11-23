@@ -4,6 +4,8 @@ import { FaStar, FaArrowRight, FaRocket, FaShieldAlt, FaCheckCircle, FaPlay, FaB
 import heroBg1 from '../../../assets/landing/hero-bg-1.png';
 import heroBg2 from '../../../assets/landing/hero-bg-2.png';
 import { API_URL } from '../../../utils/function';
+import { FaWandMagicSparkles } from 'react-icons/fa6';
+import SmartVenueFinder from '../../../components/SmartVenueFinder';
 
 
 const TRUST_ITEMS = [
@@ -15,6 +17,7 @@ const TRUST_ITEMS = [
 const Hero = ({ homeRef, activeTab, setActiveTab, venuesRef }) => {
     const navigate = useNavigate();
     const blobRef = useRef(null);
+    const [showSmartFinder, setShowSmartFinder] = React.useState(false);
 
     const [heroImages, setHeroImages] = React.useState(() => {
         const stored = localStorage.getItem('hero_landing_images');
@@ -158,9 +161,8 @@ const Hero = ({ homeRef, activeTab, setActiveTab, venuesRef }) => {
 
                         {/* CTAs */}
                         <div className="hero-ctas">
-                            <button className="hero-btn-primary" onClick={() => navigate('/vendor/register')}>
-                                Get Started
-                                <FaArrowRight className="hero-btn-arrow" />
+                            <button className="hero-btn-primary" onClick={() => setShowSmartFinder(true)}>
+                                <FaWandMagicSparkles style={{ fontSize: '1.2rem' }} /> Smart Venue Finder
                             </button>
                             <button className="hero-btn-secondary" onClick={() => venuesRef?.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
                                 <span className="hero-play-icon"><FaBuilding style={{ fontSize: '0.65rem' }} /></span>
@@ -168,6 +170,9 @@ const Hero = ({ homeRef, activeTab, setActiveTab, venuesRef }) => {
                             </button>
                         </div>
                     </div>
+
+                    {/* Smart Venue Finder Modal */}
+                    <SmartVenueFinder show={showSmartFinder} onClose={() => setShowSmartFinder(false)} />
 
                     {/* ── RIGHT: Visual ── */}
                     <div className="hero-visual">

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from '../../../utils/function';
-import { FaUsers, FaMapMarkerAlt, FaRupeeSign, FaStar, FaChevronRight, FaSnowflake, FaBuilding } from 'react-icons/fa';
+import { FaUsers, FaMapMarkerAlt, FaRupeeSign, FaStar, FaChevronRight, FaSnowflake, FaBuilding, FaShieldAlt } from 'react-icons/fa';
 
 const Venues = ({ venuesRef }) => {
     const navigate = useNavigate();
@@ -76,6 +76,27 @@ const Venues = ({ venuesRef }) => {
                                                 className="w-100 h-100 object-fit-cover transition-all venue-img" 
                                             />
                                             
+                                            {/* Top Left Badge */}
+                                            <div className="position-absolute top-0 start-0 m-3 d-flex flex-column gap-2" style={{ zIndex: 5 }}>
+                                                <span className="badge bg-white text-dark shadow-sm px-3 py-2 rounded-pill fw-bold" style={{ fontSize: '0.75rem' }}>
+                                                    {venue.mahalType}
+                                                </span>
+                                                {venue.bestPriceGuarantee !== false && (
+                                                    <span 
+                                                        className="badge shadow-sm px-3 py-1 rounded-pill fw-bold d-inline-flex align-items-center gap-1"
+                                                        style={{ 
+                                                            background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', 
+                                                            color: '#ffffff',
+                                                            fontSize: '0.65rem',
+                                                            border: '1px solid rgba(255,255,255,0.4)',
+                                                            boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)'
+                                                        }}
+                                                        title="Guaranteed direct venue price with no hidden markup"
+                                                    >
+                                                        <FaShieldAlt size={9} /> Best Price
+                                                    </span>
+                                                )}
+                                            </div>
                                             {/* Badges Overlay */}
                                             <div className="position-absolute top-0 end-0 m-3 d-flex flex-column align-items-end gap-2">
                                                 <div className="badge bg-white text-dark shadow-sm px-3 py-2 rounded-pill fw-bold d-flex align-items-center gap-1" style={{ fontSize: '0.75rem' }}>

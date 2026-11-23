@@ -10,7 +10,7 @@ import { API_URL } from '../../../utils/function';
 import { useToast } from '../../../hooks/useToast';
 import Toast from '../../../components/Toast';
 
-const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, onClose, onSuccess }) => {
+const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage = null, onClose, onSuccess }) => {
     const { toast, showToast } = useToast();
     const [loading, setLoading] = useState(false);
     const [multiDayWarning, setMultiDayWarning] = useState(false);
@@ -80,6 +80,24 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, onClose, onSucc
         }
     }, []);
 
+    // Pre-populate if All-Inclusive Package is selected
+    useEffect(() => {
+        if (selectedPackage) {
+            setFormData(prev => ({
+                ...prev,
+                guests: prev.guests || selectedPackage.guestCount || 300,
+                extraFacilities: {
+                    ...prev.extraFacilities,
+                    decoration: { ...prev.extraFacilities.decoration, selected: true },
+                    catering: { ...prev.extraFacilities.catering, selected: true },
+                    soundSystem: { ...prev.extraFacilities.soundSystem, selected: true },
+                    rooms: { ...prev.extraFacilities.rooms, selected: true },
+                    ac: { ...prev.extraFacilities.ac, selected: true }
+                }
+            }));
+        }
+    }, [selectedPackage]);
+
     const recommendedPrice = useMemo(() => {
         if (!venue || !selectedDate) return 0;
         const mPrice = Number(venue.morningPrice) || 0;
@@ -131,7 +149,7 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, onClose, onSucc
     }, [formData.extraFacilities, numDays]);
 
     const totalAdvance = (venue.advanceAmount || 0) * numDays;
-    const baseAmount = recommendedPrice + totalFacilitiesPrice;
+    const baseAmount = selectedPackage ? Number(selectedPackage.price) : (recommendedPrice + totalFacilitiesPrice);
     const gstAmount = venue?.applyGst ? Math.round(baseAmount * 0.18) : 0;
     const finalAmount = baseAmount + gstAmount;
 
@@ -193,6 +211,13 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, onClose, onSucc
                 totalAmount: finalAmount,
                 gstAmount: gstAmount,
                 guests: formData.guests,
+                packageBooked: selectedPackage ? {
+                    isPackage: true,
+                    packageName: selectedPackage.packageName,
+                    tier: selectedPackage.tier,
+                    packagePrice: Number(selectedPackage.price),
+                    inclusions: selectedPackage.inclusions || []
+                } : { isPackage: false },
                 advancePaid: totalAdvance,
                 transactionId: formData.transactionId
             };
@@ -257,6 +282,27 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, onClose, onSucc
                 {/* Left Column: Form Inputs */}
                 <div className="col-lg-7">
                     <div className="d-flex flex-column gap-4 h-100">
+                        {selectedPackage && (
+                            <div className="p-3 rounded-4 border bg-white shadow-2xs" style={{ borderColor: '#fde68a', background: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)' }}>
+                                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                                    <div className="d-flex align-items-center gap-2">
+                                        <span className="badge rounded-pill px-2.5 py-1 fw-bold text-white shadow-2xs" style={{ background: 'linear-gradient(135deg, #b45309 0%, #d97706 100%)', fontSize: '0.68rem' }}>
+                                            ⭐ ALL-INCLUSIVE PACKAGE
+                                        </span>
+                                        <span className="badge rounded-pill px-2 py-0.5 bg-dark text-white fw-bold" style={{ fontSize: '0.65rem' }}>
+                                            {selectedPackage.tier || 'Gold'} Tier
+                                        </span>
+                                    </div>
+                                    <div className="fs-5 fw-bold text-dark">
+                                        ₹{Number(selectedPackage.price).toLocaleString('en-IN')}
+                                    </div>
+                                </div>
+                                <h6 className="fw-bold text-dark mb-0.5" style={{ fontSize: '0.92rem' }}>{selectedPackage.packageName}</h6>
+                                <p className="text-muted small mb-0" style={{ fontSize: '0.74rem' }}>
+                                    All major deliverables (Hall, Food, Decor, AV & Rooms) included for {selectedPackage.guestCount || 300} guests at locked bundle pricing.
+                                </p>
+                            </div>
+                        )}
                         <div className="bg-light-subtle p-4 rounded-4 border border-light-subtle h-100">
                             <h6 className="fw-bold mb-4 d-flex align-items-center gap-2">
                                 <FaUser className="text-danger" /> Primary Details

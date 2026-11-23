@@ -6,7 +6,7 @@ import { io } from 'socket.io-client';
 import { API_URL } from '../utils/function';
 import GooeyNav from './GooeyNav';
 
-const Navbar = ({ scrollToSection, refs }) => {
+const Navbar = ({ scrollToSection, refs, theme }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const [isScrolled, setIsScrolled] = useState(false);
@@ -77,6 +77,8 @@ const Navbar = ({ scrollToSection, refs }) => {
     }, []);
 
     const isHomePage = location.pathname === '/';
+    const isLightTheme = theme === 'light' || isHomePage || location.pathname === '/compare' || location.pathname === '/all-venues';
+
 
     const handleNavClick = (section) => {
         setMobileMenuOpen(false);
@@ -135,7 +137,7 @@ const Navbar = ({ scrollToSection, refs }) => {
         brandText: {
             fontSize: window.innerWidth < 375 ? '0.95rem' : (window.innerWidth < 768 ? '1.1rem' : '1.25rem'),
             fontWeight: 800,
-            color: isScrolled ? 'white' : (isHomePage ? '#111' : 'white'),
+            color: isScrolled ? 'white' : (isLightTheme ? '#111' : 'white'),
             letterSpacing: '0.05em',
             textTransform: 'uppercase',
             transition: 'color 0.3s ease',
@@ -209,7 +211,7 @@ const Navbar = ({ scrollToSection, refs }) => {
                     </div>
 
                     {/* Desktop Navigation - Centered */}
-                    <div className={`d-none d-lg-flex align-items-center gooey-nav-wrapper ${isScrolled ? 'scrolled' : (isHomePage ? 'light-mode' : 'dark-mode')}`} style={{ flex: 1, justifyContent: 'center' }}>
+                    <div className={`d-none d-lg-flex align-items-center gooey-nav-wrapper ${isScrolled ? 'scrolled' : (isLightTheme ? 'light-mode' : 'dark-mode')}`} style={{ flex: 1, justifyContent: 'center' }}>
                         <GooeyNav
                             items={navItems}
                             particleCount={15}
@@ -300,7 +302,7 @@ const Navbar = ({ scrollToSection, refs }) => {
                         style={{ width: '40px', height: '40px', transition: 'all 0.3s' }}
                         onClick={() => setMobileMenuOpen(true)}
                     >
-                        <FiMenu size={24} color={isScrolled ? "#111" : (isHomePage ? "#111" : "white")} />
+                        <FiMenu size={24} color={isScrolled ? "#111" : (isLightTheme ? "#111" : "white")} />
                     </button>
                 </div>
             </nav>
