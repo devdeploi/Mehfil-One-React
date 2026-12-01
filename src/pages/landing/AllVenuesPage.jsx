@@ -65,7 +65,9 @@ const AllVenuesPage = () => {
         hasProjector: '',
         hasVideoConferencing: '',
         hasWhiteboard: '',
-        hasVirtualTour: ''
+        hasVirtualTour: '',
+        seatingLayout: '',
+        minLayoutCapacity: ''
     });
 
     useEffect(() => {
@@ -110,7 +112,9 @@ const AllVenuesPage = () => {
             hasProjector: '',
             hasVideoConferencing: '',
             hasWhiteboard: '',
-            hasVirtualTour: ''
+            hasVirtualTour: '',
+            seatingLayout: '',
+            minLayoutCapacity: ''
         });
         setCurrentPage(1);
     };
@@ -421,6 +425,74 @@ const AllVenuesPage = () => {
                                 </button>
                             ))}
                         </div>
+                    </div>
+
+                    {/* Corporate Seating Layout Filter (Pure Inline CSS) */}
+                    <div style={{ marginBottom: '28px' }}>
+                        <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '12px' }}>
+                            Seating Arrangement Layout
+                        </label>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                            {[
+                                { id: 'theater', label: 'Theater' },
+                                { id: 'banquet', label: 'Banquet' },
+                                { id: 'classroom', label: 'Classroom' },
+                                { id: 'uShape', label: 'U-Shape' },
+                                { id: 'boardroom', label: 'Boardroom' }
+                            ].map(layout => {
+                                const active = filters.seatingLayout === layout.id;
+                                return (
+                                    <button
+                                        key={layout.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setFilters(prev => ({
+                                                ...prev,
+                                                seatingLayout: active ? '' : layout.id
+                                            }));
+                                            setCurrentPage(1);
+                                        }}
+                                        style={{
+                                            padding: '7px 14px',
+                                            borderRadius: '9999px',
+                                            border: active ? '1.5px solid #be123c' : '1px solid #e2e8f0',
+                                            background: active ? '#be123c' : '#f8fafc',
+                                            color: active ? '#ffffff' : '#1e293b',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        {layout.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {filters.seatingLayout && (
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '5px' }}>
+                                    Min Capacity in {filters.seatingLayout === 'uShape' ? 'U-Shape' : filters.seatingLayout}
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    placeholder="e.g. 50 guests"
+                                    value={filters.minLayoutCapacity}
+                                    onChange={(e) => {
+                                        setFilters(prev => ({ ...prev, minLayoutCapacity: e.target.value }));
+                                        setCurrentPage(1);
+                                    }}
+                                    style={{
+                                        width: '100%',
+                                        padding: '8px 12px',
+                                        borderRadius: '10px',
+                                        border: '1.5px solid #cbd5e1',
+                                        fontSize: '0.84rem',
+                                        boxSizing: 'border-box'
+                                    }}
+                                />
+                            </div>
+                        )}
                     </div>
                 </div>
 

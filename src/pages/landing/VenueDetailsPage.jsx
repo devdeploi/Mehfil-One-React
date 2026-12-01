@@ -7,6 +7,7 @@ import Toast from '../../components/Toast';
 import OnlineBookingForm from './components/OnlineBookingForm';
 import VirtualTour360Viewer from '../../components/VirtualTour360Viewer';
 import FloorPlanViewer from '../../components/FloorPlanViewer';
+import BookTourModal from '../../components/BookTourModal';
 import { FiArrowLeft, FiCheckCircle, FiStar, FiCalendar, FiMapPin, FiMap, FiUsers, FiInfo, FiMessageCircle, FiSend, FiClock, FiPhone, FiMail, FiHeart, FiMaximize, FiShield, FiSmile, FiEdit3, FiFilter, FiDownload, FiPackage, FiLayers, FiAward, FiCamera, FiVideo, FiThumbsUp, FiX, FiPlayCircle, FiImage, FiUploadCloud, FiTrash2, FiBox } from 'react-icons/fi';
 import { FaRupeeSign, FaChevronRight, FaTags, FaUsers, FaUtensils, FaCar, FaExchangeAlt, FaCheck, FaTimes, FaBuilding, FaCrown, FaGem, FaGift, FaPlay, FaChevronLeft, FaRing, FaGlassCheers, FaBirthdayCake, FaBriefcase, FaLandmark, FaQuoteLeft } from 'react-icons/fa';
 import Navbar from '../../components/Navbar';
@@ -43,6 +44,7 @@ const VenueDetailsPage = () => {
     const [mediaLightbox, setMediaLightbox] = useState({ isOpen: false, items: [], currentIndex: 0 });
     const [bookings, setBookings] = useState([]);
     const [hoveredTab, setHoveredTab] = useState(null);
+    const [showTourModal, setShowTourModal] = useState(false);
     const [newReview, setNewReview] = useState({ 
         rating: 5, 
         comment: '',
@@ -285,8 +287,11 @@ const VenueDetailsPage = () => {
         guests: '',
         shift: 'Morning',
         ac: 'Non-AC',
-        food: 'None'
+        food: 'None',
+        pricingMode: 'standard',
+        corporatePackageIdx: 0
     });
+    const [delegateCounts, setDelegateCounts] = useState({});
     
     // Compare State
     const [compareVenues, setCompareVenues] = useState([]);
@@ -308,7 +313,8 @@ const VenueDetailsPage = () => {
     }, [id]);
 
     useEffect(() => {
-        if (venue && activeTab === 'packages' && (!venue.eventPackages || venue.eventPackages.length === 0)) {
+        const hasAnyPackages = (venue?.eventPackages?.length > 0) || (venue?.corporateDayPackages?.length > 0);
+        if (venue && activeTab === 'packages' && !hasAnyPackages) {
             setActiveTab('details');
         }
     }, [venue, activeTab]);
@@ -787,33 +793,53 @@ const VenueDetailsPage = () => {
 
         // --- Calculation Logic ---
         let baseRent = 0;
-        if (proposalForm.shift === 'Morning') baseRent = venue.morningPrice || (venue.fullDayPrice / 2);
-        else if (proposalForm.shift === 'Evening') baseRent = venue.eveningPrice || (venue.fullDayPrice / 2);
-        else if (proposalForm.shift === 'Full Day') baseRent = venue.fullDayPrice;
-
         let acCharge = 0;
-        if (proposalForm.ac === 'AC' && venue.acPrice) acCharge = Number(venue.acPrice);
-
         let foodCharge = 0;
-        if (proposalForm.food !== 'None' && venue.catering && venue.catering.available) {
-            const startPrice = venue.catering.startPrice || 0;
-            foodCharge = Number(startPrice) * Number(proposalForm.guests);
-        }
-
         let cleaningCharge = 0;
-        if (venue.cleaningPrice) cleaningCharge = Number(venue.cleaningPrice);
+        const tableData = [];
+
+        const corpPkgs = venue.corporateDayPackages || [];
+        const selectedCorpPkg = proposalForm.pricingMode === 'corporate' ? corpPkgs[Number(proposalForm.corporatePackageIdx) || 0] : null;
+
+        if (selectedCorpPkg) {
+            const delegates = Math.max(1, Number(proposalForm.guests) || selectedCorpPkg.minDelegates || 20);
+            const perRate = Number(selectedCorpPkg.pricePerDelegate) || 0;
+            baseRent = delegates * perRate;
+            tableData.push([
+                `${selectedCorpPkg.packageName} (${selectedCorpPkg.durationType})`,
+                `${delegates} Delegates @ Rs. ${perRate.toLocaleString('en-IN')}/person`,
+                `Rs. ${baseRent.toLocaleString('en-IN')}`
+            ]);
+            if (Array.isArray(selectedCorpPkg.inclusions) && selectedCorpPkg.inclusions.length > 0) {
+                tableData.push([
+                    'Package Inclusions',
+                    selectedCorpPkg.inclusions.slice(0, 4).join(', '),
+                    'Included'
+                ]);
+            }
+        } else {
+            if (proposalForm.shift === 'Morning') baseRent = venue.morningPrice || (venue.fullDayPrice / 2);
+            else if (proposalForm.shift === 'Evening') baseRent = venue.eveningPrice || (venue.fullDayPrice / 2);
+            else if (proposalForm.shift === 'Full Day') baseRent = venue.fullDayPrice;
+
+            if (proposalForm.ac === 'AC' && venue.acPrice) acCharge = Number(venue.acPrice);
+
+            if (proposalForm.food !== 'None' && venue.catering && venue.catering.available) {
+                const startPrice = venue.catering.startPrice || 0;
+                foodCharge = Number(startPrice) * Number(proposalForm.guests);
+            }
+
+            if (venue.cleaningPrice) cleaningCharge = Number(venue.cleaningPrice);
+
+            tableData.push(['Venue Rental (Base)', proposalForm.shift, `Rs. ${baseRent.toLocaleString('en-IN')}`]);
+            if (acCharge > 0) tableData.push(['Air Conditioning Charge', 'Fixed', `Rs. ${acCharge.toLocaleString('en-IN')}`]);
+            if (foodCharge > 0) tableData.push(['Catering Estimate', `${proposalForm.guests} pax @ ${venue.catering.startPrice}/plate`, `Rs. ${foodCharge.toLocaleString('en-IN')}`]);
+            if (cleaningCharge > 0) tableData.push(['Cleaning Services', 'Fixed', `Rs. ${cleaningCharge.toLocaleString('en-IN')}`]);
+        }
 
         const subtotal = baseRent + acCharge + foodCharge + cleaningCharge;
         const tax = subtotal * 0.18; // 18% GST Example
         const grandTotal = subtotal + tax;
-
-        // --- Pricing Table ---
-        const tableData = [
-            ['Venue Rental (Base)', proposalForm.shift, `Rs. ${baseRent.toLocaleString('en-IN')}`]
-        ];
-        if (acCharge > 0) tableData.push(['Air Conditioning Charge', 'Fixed', `Rs. ${acCharge.toLocaleString('en-IN')}`]);
-        if (foodCharge > 0) tableData.push(['Catering Estimate', `${proposalForm.guests} pax @ ${venue.catering.startPrice}/plate`, `Rs. ${foodCharge.toLocaleString('en-IN')}`]);
-        if (cleaningCharge > 0) tableData.push(['Cleaning Services', 'Fixed', `Rs. ${cleaningCharge.toLocaleString('en-IN')}`]);
 
         autoTable(doc, {
             startY: 115,
@@ -1192,12 +1218,33 @@ const VenueDetailsPage = () => {
 
             {/* Mobile Price Sticky Header */}
             <div className="d-lg-none bg-dark text-white p-3 sticky-top shadow-lg" style={{ top: '60px', zIndex: 1000 }}>
-                <div className="container d-flex justify-content-between align-items-center">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', maxWidth: '100%' }}>
                     <div>
                         <div className="small text-white-50 text-uppercase fw-bold" style={{ fontSize: '0.6rem' }}>Starting Price</div>
                         <div className="h5 fw-bold mb-0"><FaRupeeSign size={14} /> {venue.fullDayPrice?.toLocaleString('en-IN')}</div>
                     </div>
-
+                    <button
+                        type="button"
+                        onClick={() => setShowTourModal(true)}
+                        style={{
+                            padding: '9px 16px',
+                            borderRadius: '9999px',
+                            border: '1px solid rgba(251, 207, 232, 0.45)',
+                            background: 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)',
+                            color: '#ffffff',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            boxShadow: '0 4px 12px rgba(190, 18, 60, 0.35)'
+                        }}
+                    >
+                        <FiVideo size={14} />
+                        <span>Book Tour</span>
+                    </button>
                 </div>
             </div>
 
@@ -1232,9 +1279,11 @@ const VenueDetailsPage = () => {
                             >
                                 {(() => {
                                     const venuePkgs = getVenuePackages();
+                                    const corpPkgs = venue.corporateDayPackages || [];
+                                    const totalPkgCount = venuePkgs.length + corpPkgs.length;
                                     const tabsList = [
                                         { id: 'details', label: 'Details', icon: <FiInfo size={14} /> },
-                                        ...(venuePkgs.length > 0 ? [{ id: 'packages', label: 'Packages', badge: `${venuePkgs.length} Bundles`, icon: <FiPackage size={14} /> }] : []),
+                                        ...(totalPkgCount > 0 ? [{ id: 'packages', label: 'Packages', badge: `${totalPkgCount} Bundles`, icon: <FiPackage size={14} /> }] : []),
                                         ...(has3DOrLayout ? [{ id: 'virtualTour', label: '360° Tour & Layout', badge: hasVirtualTour ? '360°' : 'Blueprint', icon: <FiBox size={14} /> }] : []),
                                         { id: 'availability', label: 'Availability', icon: <FiCalendar size={14} /> },
                                         { id: 'reviews', label: 'Reviews', badge: reviews.length > 0 ? `${reviews.length}` : null, icon: <FiStar size={14} /> }
@@ -1314,7 +1363,7 @@ const VenueDetailsPage = () => {
                                                             background: 'linear-gradient(90deg, #be123c 0%, #e11d48 100%)',
                                                             borderRadius: '3px 3px 0 0',
                                                             boxShadow: '0 -2px 8px rgba(190, 18, 60, 0.4)'
-                                                        }}
+                                                         }}
                                                     />
                                                 )}
                                             </button>
@@ -1367,6 +1416,159 @@ const VenueDetailsPage = () => {
                                             </div>
                                         ))}
                                     </div>
+
+                                    {/* Corporate Seating Arrangement Breakdown (Pure Inline CSS) */}
+                                    {(() => {
+                                        const arr = venue.seatingArrangements || {};
+                                        const layouts = [
+                                            {
+                                                key: 'theater',
+                                                name: 'Theater',
+                                                sub: 'Keynotes & Town Halls',
+                                                cap: Number(arr.theater) || 0,
+                                                svg: (
+                                                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                                                        <rect x="6" y="4" width="16" height="3" rx="1.5" fill="#be123c" />
+                                                        <circle cx="8" cy="12" r="2" fill="#475569" /><circle cx="14" cy="12" r="2" fill="#475569" /><circle cx="20" cy="12" r="2" fill="#475569" />
+                                                        <circle cx="8" cy="18" r="2" fill="#64748b" /><circle cx="14" cy="18" r="2" fill="#64748b" /><circle cx="20" cy="18" r="2" fill="#64748b" />
+                                                        <circle cx="8" cy="24" r="2" fill="#94a3b8" /><circle cx="14" cy="24" r="2" fill="#94a3b8" /><circle cx="20" cy="24" r="2" fill="#94a3b8" />
+                                                    </svg>
+                                                )
+                                            },
+                                            {
+                                                key: 'banquet',
+                                                name: 'Banquet',
+                                                sub: 'Gala & Award Nights',
+                                                cap: Number(arr.banquet) || 0,
+                                                svg: (
+                                                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                                                        <circle cx="9" cy="9" r="3.5" stroke="#be123c" strokeWidth="1.8" />
+                                                        <circle cx="19" cy="9" r="3.5" stroke="#be123c" strokeWidth="1.8" />
+                                                        <circle cx="9" cy="19" r="3.5" stroke="#475569" strokeWidth="1.8" />
+                                                        <circle cx="19" cy="19" r="3.5" stroke="#475569" strokeWidth="1.8" />
+                                                    </svg>
+                                                )
+                                            },
+                                            {
+                                                key: 'classroom',
+                                                name: 'Classroom',
+                                                sub: 'Workshops & Training',
+                                                cap: Number(arr.classroom) || 0,
+                                                svg: (
+                                                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                                                        <rect x="6" y="4" width="16" height="2.5" rx="1" fill="#be123c" />
+                                                        <rect x="4" y="10" width="9" height="3" rx="1" fill="#475569" />
+                                                        <rect x="15" y="10" width="9" height="3" rx="1" fill="#475569" />
+                                                        <rect x="4" y="17" width="9" height="3" rx="1" fill="#64748b" />
+                                                        <rect x="15" y="17" width="9" height="3" rx="1" fill="#64748b" />
+                                                    </svg>
+                                                )
+                                            },
+                                            {
+                                                key: 'uShape',
+                                                name: 'U-Shape',
+                                                sub: 'Interactive Discussions',
+                                                cap: Number(arr.uShape) || 0,
+                                                svg: (
+                                                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                                                        <rect x="7" y="4" width="14" height="2.5" rx="1" fill="#be123c" />
+                                                        <path d="M6 10V20C6 22.2 7.8 24 10 24H18C20.2 24 22 22.2 22 20V10" stroke="#475569" strokeWidth="3.5" strokeLinecap="round" />
+                                                    </svg>
+                                                )
+                                            },
+                                            {
+                                                key: 'boardroom',
+                                                name: 'Boardroom',
+                                                sub: 'Executive Summits',
+                                                cap: Number(arr.boardroom) || 0,
+                                                svg: (
+                                                    <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                                                        <rect x="9" y="7" width="10" height="14" rx="5" fill="#475569" />
+                                                        <circle cx="5.5" cy="10" r="1.6" fill="#be123c" />
+                                                        <circle cx="5.5" cy="14" r="1.6" fill="#be123c" />
+                                                        <circle cx="5.5" cy="18" r="1.6" fill="#be123c" />
+                                                        <circle cx="22.5" cy="10" r="1.6" fill="#be123c" />
+                                                        <circle cx="22.5" cy="14" r="1.6" fill="#be123c" />
+                                                        <circle cx="22.5" cy="18" r="1.6" fill="#be123c" />
+                                                    </svg>
+                                                )
+                                            }
+                                        ].filter(l => l.cap > 0);
+
+                                        if (layouts.length === 0) return null;
+
+                                        return (
+                                            <div style={{ marginTop: '28px', marginBottom: '28px' }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                        <div style={{ width: '4px', height: '24px', borderRadius: '2px', background: 'linear-gradient(180deg, #0f172a, #be123c)' }} />
+                                                        <h5 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                                                            Seating Arrangement Breakdown
+                                                        </h5>
+                                                    </div>
+                                                    <span
+                                                        style={{
+                                                            padding: '4px 10px',
+                                                            borderRadius: '9999px',
+                                                            background: '#eff6ff',
+                                                            color: '#1d4ed8',
+                                                            border: '1px solid #bfdbfe',
+                                                            fontSize: '0.68rem',
+                                                            fontWeight: 700
+                                                        }}
+                                                    >
+                                                        Corporate & Event Setups
+                                                    </span>
+                                                </div>
+
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '12px' }}>
+                                                    {layouts.map(layout => (
+                                                        <div
+                                                            key={layout.key}
+                                                            style={{
+                                                                padding: '16px 12px',
+                                                                borderRadius: '16px',
+                                                                background: '#ffffff',
+                                                                border: '1.5px solid #e2e8f0',
+                                                                boxShadow: '0 4px 14px rgba(15, 23, 42, 0.04)',
+                                                                textAlign: 'center',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                alignItems: 'center',
+                                                                gap: '6px'
+                                                            }}
+                                                        >
+                                                            <div
+                                                                style={{
+                                                                    width: '44px',
+                                                                    height: '44px',
+                                                                    borderRadius: '12px',
+                                                                    background: '#f8fafc',
+                                                                    border: '1px solid #e2e8f0',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'center',
+                                                                    marginBottom: '2px'
+                                                                }}
+                                                            >
+                                                                {layout.svg}
+                                                            </div>
+                                                            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a' }}>
+                                                                {layout.name}
+                                                            </div>
+                                                            <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#be123c', lineHeight: 1.1 }}>
+                                                                {layout.cap.toLocaleString('en-IN')}
+                                                                <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#64748b', marginLeft: '3px' }}>ppl</span>
+                                                            </div>
+                                                            <div style={{ fontSize: '0.68rem', color: '#64748b', lineHeight: 1.3 }}>
+                                                                {layout.sub}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
 
                                     <div className="d-flex align-items-center gap-3 mb-4 mt-5 pt-3">
                                         <div style={{ width: '4px', height: '24px', borderRadius: '2px', background: 'linear-gradient(180deg, #dc3545, #ff8a94)' }} />
@@ -1675,185 +1877,358 @@ const VenueDetailsPage = () => {
                                 </div>
                             )}
 
-                            {/* Feature 8: All-Inclusive Event Packages Tab */}
+                            {/* Feature 8: All-Inclusive & Corporate Packages Tab (Pure Inline CSS) */}
                             {activeTab === 'packages' && (
-                                <div className="animate-fade-in-up">
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '36px', maxWidth: '100%' }}>
                                     {/* Header & Filter Controls */}
-                                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-3 border-bottom">
-                                        <div>
-                                            <div className="d-flex align-items-center gap-2 mb-1.5">
-                                                <span className="badge rounded-pill px-2.5 py-1 fw-bold text-white shadow-2xs" 
-                                                      style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', fontSize: '0.68rem', letterSpacing: '0.06em' }}>
-                                                    <FiPackage className="me-1" size={11} /> READY-TO-BOOK BUNDLES
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            flexWrap: 'wrap',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'flex-end',
+                                            gap: '16px',
+                                            paddingBottom: '18px',
+                                            borderBottom: '1.5px solid #e2e8f0'
+                                        }}
+                                    >
+                                        <div style={{ flex: '1 1 320px' }}>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        padding: '4px 12px',
+                                                        borderRadius: '9999px',
+                                                        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                                                        color: '#ffffff',
+                                                        fontSize: '0.68rem',
+                                                        fontWeight: 700,
+                                                        letterSpacing: '0.06em',
+                                                        textTransform: 'uppercase'
+                                                    }}
+                                                >
+                                                    <FiPackage size={11} />
+                                                    <span>Ready-To-Book Bundles</span>
                                                 </span>
-                                                <span className="badge rounded-pill px-2.5 py-1 fw-bold" 
-                                                      style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: '0.68rem' }}>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        padding: '4px 12px',
+                                                        borderRadius: '9999px',
+                                                        background: '#ecfdf5',
+                                                        color: '#047857',
+                                                        border: '1px solid #a7f3d0',
+                                                        fontSize: '0.68rem',
+                                                        fontWeight: 700
+                                                    }}
+                                                >
                                                     Transparent Fixed Pricing
                                                 </span>
                                             </div>
-                                            <h4 className="fw-bold text-dark mb-1" style={{ letterSpacing: '-0.02em' }}>
+                                            <h4 style={{ margin: '0 0 6px 0', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
                                                 All-Inclusive Event Packages
                                             </h4>
-                                            <p className="text-muted small mb-0" style={{ maxWidth: '600px' }}>
-                                                Save time and budget with comprehensive packages combining Hall Rent, Catering, Stage Decor, and AV Sound.
+                                            <p style={{ margin: 0, fontSize: '0.86rem', color: '#64748b', lineHeight: 1.5, maxWidth: '580px' }}>
+                                                Save time and budget with turnkey bundles combining Hall Rent, Catering, Stage Decor, and AV Sound.
                                             </p>
                                         </div>
 
-                                        {/* Tier Filter Toolbar */}
-                                        <div className="d-flex align-items-center gap-1.5 p-1 rounded-pill bg-light border shadow-2xs">
-                                            {['all', 'Silver', 'Gold', 'Platinum'].map(t => (
-                                                <button
-                                                    key={t}
-                                                    type="button"
-                                                    onClick={() => setPackageTierFilter(t.toLowerCase())}
-                                                    className={`btn btn-sm rounded-pill px-3 py-1 fw-bold transition-all ${
-                                                        packageTierFilter === t.toLowerCase()
-                                                            ? 'btn-dark text-white shadow-2xs'
-                                                            : 'btn-light text-muted border-0'
-                                                    }`}
-                                                    style={{ fontSize: '0.72rem' }}
-                                                >
-                                                    {t === 'all' ? 'All Tiers' : `${t} Tier`}
-                                                </button>
-                                            ))}
+                                        {/* Segmented Tier Filter Bar */}
+                                        <div
+                                            style={{
+                                                display: 'inline-flex',
+                                                flexWrap: 'wrap',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                padding: '5px',
+                                                borderRadius: '9999px',
+                                                background: '#f1f5f9',
+                                                border: '1px solid #e2e8f0'
+                                            }}
+                                        >
+                                            {['all', 'Silver', 'Gold', 'Platinum'].map(t => {
+                                                const active = packageTierFilter === t.toLowerCase();
+                                                return (
+                                                    <button
+                                                        key={t}
+                                                        type="button"
+                                                        onClick={() => setPackageTierFilter(t.toLowerCase())}
+                                                        style={{
+                                                            padding: '7px 14px',
+                                                            borderRadius: '9999px',
+                                                            border: 'none',
+                                                            background: active ? '#0f172a' : 'transparent',
+                                                            color: active ? '#ffffff' : '#64748b',
+                                                            fontSize: '0.74rem',
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer',
+                                                            transition: 'all 0.2s ease',
+                                                            boxShadow: active ? '0 2px 8px rgba(15, 23, 42, 0.18)' : 'none'
+                                                        }}
+                                                    >
+                                                        {t === 'all' ? 'All Tiers' : `${t} Tier`}
+                                                    </button>
+                                                );
+                                            })}
                                         </div>
                                     </div>
 
-                                    {/* Packages Cards Grid */}
+                                    {/* All-Inclusive Packages Grid */}
                                     {(() => {
                                         const allPkgs = getVenuePackages();
                                         const filteredPkgs = packageTierFilter === 'all'
                                             ? allPkgs
                                             : allPkgs.filter(p => (p.tier || '').toLowerCase() === packageTierFilter);
 
+                                        if (allPkgs.length === 0) {
+                                            return null;
+                                        }
+
                                         if (filteredPkgs.length === 0) {
                                             return (
-                                                <div className="p-4 rounded-4 border bg-light text-center text-muted small">
-                                                    No packages match the selected tier filter.
+                                                <div
+                                                    style={{
+                                                        padding: '28px',
+                                                        borderRadius: '16px',
+                                                        border: '1.5px dashed #cbd5e1',
+                                                        background: '#f8fafc',
+                                                        textAlign: 'center',
+                                                        color: '#64748b',
+                                                        fontSize: '0.86rem',
+                                                        fontWeight: 600
+                                                    }}
+                                                >
+                                                    No event packages match the selected tier filter.
                                                 </div>
                                             );
                                         }
 
                                         return (
-                                            <div className="row g-4 mb-4">
+                                            <div
+                                                style={{
+                                                    display: 'grid',
+                                                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                                                    gap: '20px',
+                                                    alignItems: 'stretch'
+                                                }}
+                                            >
                                                 {filteredPkgs.map((pkg, idx) => {
                                                     const price = Number(pkg.price) || 0;
                                                     const orig = Number(pkg.originalPrice) || 0;
                                                     const savings = orig > price ? orig - price : 0;
                                                     const savingsPct = orig > price ? Math.round((savings / orig) * 100) : 0;
-                                                    const isFeatured = (pkg.tier || '').toLowerCase() === 'gold' || pkg.badge === 'Most Popular';
+                                                    const tierLower = (pkg.tier || 'gold').toLowerCase();
+                                                    const isFeatured = tierLower === 'gold' || pkg.badge === 'Most Popular';
 
-                                                    let tierBg = 'linear-gradient(135deg, #64748b 0%, #475569 100%)';
-                                                    let cardBorder = '#e2e8f0';
-                                                    if ((pkg.tier || '').toLowerCase() === 'gold') {
+                                                    let tierBg = 'linear-gradient(135deg, #475569 0%, #334155 100%)';
+                                                    let cardBorder = '1.5px solid #e2e8f0';
+                                                    if (tierLower === 'gold') {
                                                         tierBg = 'linear-gradient(135deg, #b45309 0%, #d97706 100%)';
-                                                        cardBorder = isFeatured ? '#f59e0b' : '#e2e8f0';
-                                                    } else if ((pkg.tier || '').toLowerCase() === 'platinum') {
+                                                        cardBorder = isFeatured ? '2px solid #f59e0b' : '1.5px solid #e2e8f0';
+                                                    } else if (tierLower === 'platinum') {
                                                         tierBg = 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)';
-                                                        cardBorder = '#cbd5e1';
+                                                        cardBorder = '1.5px solid #cbd5e1';
                                                     }
 
                                                     return (
-                                                        <div key={idx} className="col-12 col-md-6 col-xl-4">
-                                                            <div 
-                                                                className={`rounded-4 border h-100 d-flex flex-column bg-white shadow-xs position-relative overflow-hidden transition-all`}
-                                                                style={{ 
-                                                                    borderColor: cardBorder, 
-                                                                    borderWidth: isFeatured ? '2px' : '1px',
-                                                                    boxShadow: isFeatured ? '0 10px 25px -5px rgba(245, 158, 11, 0.15)' : 'none'
-                                                                }}
-                                                            >
-                                                                {/* Top Badge Strip */}
-                                                                {isFeatured && (
-                                                                    <div className="text-center py-1 text-white fw-bold x-small" style={{ background: 'linear-gradient(90deg, #b45309 0%, #f59e0b 50%, #b45309 100%)', fontSize: '0.65rem', letterSpacing: '0.08em' }}>
-                                                                        ⭐ RECOMMENDED / MOST POPULAR
-                                                                    </div>
-                                                                )}
+                                                        <div
+                                                            key={idx}
+                                                            style={{
+                                                                background: '#ffffff',
+                                                                borderRadius: '20px',
+                                                                border: cardBorder,
+                                                                boxShadow: isFeatured
+                                                                    ? '0 14px 32px -6px rgba(245, 158, 11, 0.16)'
+                                                                    : '0 8px 24px -4px rgba(15, 23, 42, 0.06)',
+                                                                overflow: 'hidden',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                justifyContent: 'space-between'
+                                                            }}
+                                                        >
+                                                            {isFeatured && (
+                                                                <div
+                                                                    style={{
+                                                                        background: 'linear-gradient(90deg, #b45309 0%, #f59e0b 50%, #b45309 100%)',
+                                                                        color: '#ffffff',
+                                                                        textAlign: 'center',
+                                                                        padding: '6px 12px',
+                                                                        fontSize: '0.68rem',
+                                                                        fontWeight: 800,
+                                                                        letterSpacing: '0.08em',
+                                                                        textTransform: 'uppercase'
+                                                                    }}
+                                                                >
+                                                                    Recommended • Most Popular
+                                                                </div>
+                                                            )}
 
-                                                                <div className="p-3.5 p-md-4 d-flex flex-column flex-grow-1">
-                                                                    <div className="d-flex justify-content-between align-items-center mb-2">
-                                                                        <span className="badge rounded-pill px-2.5 py-1 text-white fw-bold shadow-2xs" style={{ background: tierBg, fontSize: '0.65rem' }}>
-                                                                            {pkg.tier || 'Gold'} Tier
-                                                                        </span>
-                                                                        <span className="badge rounded-pill px-2 py-0.5 bg-light text-muted border fw-semibold" style={{ fontSize: '0.65rem' }}>
-                                                                            {pkg.eventType || 'Wedding'}
-                                                                        </span>
-                                                                    </div>
+                                                            <div style={{ padding: '22px', display: 'flex', flexDirection: 'column', flex: 1, gap: '16px' }}>
+                                                                {/* Tier & Event Type Row */}
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '5px 12px',
+                                                                            borderRadius: '9999px',
+                                                                            background: tierBg,
+                                                                            color: '#ffffff',
+                                                                            fontSize: '0.68rem',
+                                                                            fontWeight: 800,
+                                                                            letterSpacing: '0.03em'
+                                                                        }}
+                                                                    >
+                                                                        {pkg.tier || 'Gold'} Tier
+                                                                    </span>
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '4px 10px',
+                                                                            borderRadius: '9999px',
+                                                                            background: '#f8fafc',
+                                                                            color: '#475569',
+                                                                            border: '1px solid #e2e8f0',
+                                                                            fontSize: '0.7rem',
+                                                                            fontWeight: 600
+                                                                        }}
+                                                                    >
+                                                                        {pkg.eventType || 'Wedding & Reception'}
+                                                                    </span>
+                                                                </div>
 
-                                                                    <h5 className="fw-bold text-dark mb-1" style={{ fontSize: '1.05rem', letterSpacing: '-0.01em' }}>
+                                                                {/* Package Title & Description */}
+                                                                <div>
+                                                                    <h5 style={{ margin: '0 0 6px 0', fontSize: '1.16rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>
                                                                         {pkg.packageName}
                                                                     </h5>
-                                                                    <p className="text-muted small mb-3" style={{ fontSize: '0.75rem', lineHeight: '1.45', minHeight: '38px' }}>
+                                                                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b', lineHeight: 1.5 }}>
                                                                         {pkg.description || 'Comprehensive all-inclusive turnkey event bundle.'}
                                                                     </p>
+                                                                </div>
 
-                                                                    {/* Pricing Header */}
-                                                                    <div className="p-3 rounded-3 bg-light border mb-3">
-                                                                        <div className="d-flex justify-content-between align-items-baseline mb-1">
-                                                                            <span className="text-muted x-small fw-semibold text-uppercase" style={{ letterSpacing: '0.04em' }}>Bundled Rate:</span>
-                                                                            {orig > price && (
-                                                                                <span className="text-muted small text-decoration-line-through">₹{orig.toLocaleString('en-IN')}</span>
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="d-flex align-items-baseline justify-content-between flex-wrap gap-1">
-                                                                            <div className="fs-3 fw-bold text-dark">
-                                                                                ₹{price.toLocaleString('en-IN')}
-                                                                            </div>
-                                                                            <span className="badge rounded-pill px-2 py-0.5 bg-white border text-dark fw-bold" style={{ fontSize: '0.68rem' }}>
-                                                                                {pkg.guestCount || 300} Guests Baseline
+                                                                {/* Architectural Pricing Block */}
+                                                                <div
+                                                                    style={{
+                                                                        background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+                                                                        borderRadius: '14px',
+                                                                        padding: '16px',
+                                                                        border: '1px solid #e2e8f0'
+                                                                    }}
+                                                                >
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                                                                            Bundled Rate
+                                                                        </span>
+                                                                        {orig > price && (
+                                                                            <span style={{ fontSize: '0.82rem', color: '#94a3b8', textDecoration: 'line-through', fontWeight: 600 }}>
+                                                                                ₹{orig.toLocaleString('en-IN')}
                                                                             </span>
-                                                                        </div>
-                                                                        {savings > 0 && (
-                                                                            <div className="mt-2 pt-1 border-top border-light-subtle d-flex align-items-center gap-1 text-success fw-bold" style={{ fontSize: '0.72rem' }}>
-                                                                                <FiCheckCircle size={11} />
-                                                                                <span>You Save ₹{savings.toLocaleString('en-IN')} ({savingsPct}% OFF Individual Items)</span>
-                                                                            </div>
                                                                         )}
                                                                     </div>
-
-                                                                    {/* Deliverables List */}
-                                                                    <div className="mb-3 flex-grow-1">
-                                                                        <div className="text-muted fw-bold x-small text-uppercase mb-2" style={{ letterSpacing: '0.05em', fontSize: '0.65rem' }}>
-                                                                            Included Deliverables:
-                                                                        </div>
-                                                                        <ul className="list-unstyled mb-0 d-flex flex-column gap-1.5" style={{ fontSize: '0.76rem' }}>
-                                                                            {(pkg.inclusions || []).map((inc, i) => (
-                                                                                <li key={i} className="d-flex align-items-start gap-2 text-dark">
-                                                                                    <FiCheckCircle size={13} className="text-success flex-shrink-0 mt-0.5" />
-                                                                                    <span>{inc}</span>
-                                                                                </li>
-                                                                            ))}
-                                                                        </ul>
-                                                                    </div>
-
-                                                                    {/* Action CTAs */}
-                                                                    <div className="d-flex flex-column gap-2 mt-auto pt-2 border-top">
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleSelectPackageForBooking(pkg)}
-                                                                            className="btn btn-sm btn-danger rounded-pill py-2 fw-bold shadow-xs text-white d-flex align-items-center justify-content-center gap-1.5"
-                                                                            style={{ 
-                                                                                background: isFeatured 
-                                                                                    ? 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)' 
-                                                                                    : 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                                                                                border: 'none',
-                                                                                fontSize: '0.78rem'
+                                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                                                                        <span style={{ fontSize: '1.7rem', fontWeight: 900, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
+                                                                            ₹{price.toLocaleString('en-IN')}
+                                                                        </span>
+                                                                        <span
+                                                                            style={{
+                                                                                padding: '4px 10px',
+                                                                                borderRadius: '9999px',
+                                                                                background: '#ffffff',
+                                                                                border: '1px solid #cbd5e1',
+                                                                                color: '#1e293b',
+                                                                                fontSize: '0.72rem',
+                                                                                fontWeight: 700
                                                                             }}
                                                                         >
-                                                                            <FiCalendar size={13} />
-                                                                            <span>Book This Package</span>
-                                                                        </button>
-
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleDownloadPackageProposal(pkg)}
-                                                                            className="btn btn-sm btn-outline-secondary rounded-pill py-1.5 fw-bold d-flex align-items-center justify-content-center gap-1.5"
-                                                                            style={{ fontSize: '0.72rem' }}
-                                                                        >
-                                                                            <FiDownload size={12} />
-                                                                            <span>Download Proposal (PDF)</span>
-                                                                        </button>
+                                                                            {pkg.guestCount || 300} Guests Baseline
+                                                                        </span>
                                                                     </div>
+                                                                    {savings > 0 && (
+                                                                        <div
+                                                                            style={{
+                                                                                marginTop: '10px',
+                                                                                paddingTop: '10px',
+                                                                                borderTop: '1px solid #e2e8f0',
+                                                                                display: 'flex',
+                                                                                alignItems: 'center',
+                                                                                gap: '6px',
+                                                                                color: '#059669',
+                                                                                fontSize: '0.74rem',
+                                                                                fontWeight: 700
+                                                                            }}
+                                                                        >
+                                                                            <FiCheckCircle size={13} style={{ flexShrink: 0 }} />
+                                                                            <span>Save ₹{savings.toLocaleString('en-IN')} ({savingsPct}% OFF individual items)</span>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Deliverables List */}
+                                                                <div style={{ flex: 1 }}>
+                                                                    <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                                                                        Included Deliverables
+                                                                    </div>
+                                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                                        {(pkg.inclusions || []).map((inc, i) => (
+                                                                            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.82rem', color: '#1e293b', lineHeight: 1.4 }}>
+                                                                                <FiCheckCircle size={14} style={{ color: '#10b981', flexShrink: 0, marginTop: '2px' }} />
+                                                                                <span>{inc}</span>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Action CTAs */}
+                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '14px', borderTop: '1px solid #f1f5f9', marginTop: 'auto' }}>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleSelectPackageForBooking(pkg)}
+                                                                        style={{
+                                                                            width: '100%',
+                                                                            padding: '12px 18px',
+                                                                            borderRadius: '9999px',
+                                                                            border: 'none',
+                                                                            background: isFeatured
+                                                                                ? 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)'
+                                                                                : 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                                                                            color: '#ffffff',
+                                                                            fontSize: '0.84rem',
+                                                                            fontWeight: 700,
+                                                                            cursor: 'pointer',
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            gap: '8px',
+                                                                            boxShadow: '0 6px 16px rgba(15, 23, 42, 0.14)'
+                                                                        }}
+                                                                    >
+                                                                        <FiCalendar size={14} />
+                                                                        <span>Book This Package</span>
+                                                                    </button>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDownloadPackageProposal(pkg)}
+                                                                        style={{
+                                                                            width: '100%',
+                                                                            padding: '10px 16px',
+                                                                            borderRadius: '9999px',
+                                                                            border: '1.5px solid #cbd5e1',
+                                                                            background: '#ffffff',
+                                                                            color: '#334155',
+                                                                            fontSize: '0.78rem',
+                                                                            fontWeight: 700,
+                                                                            cursor: 'pointer',
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            gap: '8px'
+                                                                        }}
+                                                                    >
+                                                                        <FiDownload size={13} />
+                                                                        <span>Download Proposal (PDF)</span>
+                                                                    </button>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -1862,6 +2237,250 @@ const VenueDetailsPage = () => {
                                             </div>
                                         );
                                     })()}
+
+                                    {/* Per-Delegate Day Packages (Corporate Offsites - Pure Inline CSS) */}
+                                    {(venue.corporateDayPackages || []).length > 0 && (
+                                        <div style={{ paddingTop: '28px', borderTop: '1.5px solid #e2e8f0' }}>
+                                            <div style={{ marginBottom: '20px' }}>
+                                                <div
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        padding: '5px 12px',
+                                                        borderRadius: '9999px',
+                                                        background: '#eff6ff',
+                                                        color: '#1d4ed8',
+                                                        border: '1px solid #bfdbfe',
+                                                        fontSize: '0.68rem',
+                                                        fontWeight: 700,
+                                                        letterSpacing: '0.05em',
+                                                        textTransform: 'uppercase',
+                                                        marginBottom: '10px'
+                                                    }}
+                                                >
+                                                    <FaBriefcase size={11} />
+                                                    <span>Corporate Offsites • Per-Delegate Pricing</span>
+                                                </div>
+                                                <h4 style={{ margin: '0 0 6px 0', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                                                    Per-Delegate Day Packages
+                                                </h4>
+                                                <p style={{ margin: 0, fontSize: '0.86rem', color: '#64748b', lineHeight: 1.5 }}>
+                                                    Transparent per-person Half-Day and Full-Day rates for conferences, workshops, and team offsites.
+                                                </p>
+                                            </div>
+
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', alignItems: 'stretch' }}>
+                                                {(venue.corporateDayPackages || []).map((corpPkg, cIdx) => {
+                                                    const minD = Number(corpPkg.minDelegates) || 15;
+                                                    const maxD = Number(corpPkg.maxDelegates) || 200;
+                                                    const currentDelegates = delegateCounts[cIdx] !== undefined ? Number(delegateCounts[cIdx]) : minD;
+                                                    const perRate = Number(corpPkg.pricePerDelegate) || 0;
+                                                    const estimatedSubtotal = currentDelegates * perRate;
+
+                                                    return (
+                                                        <div
+                                                            key={cIdx}
+                                                            style={{
+                                                                background: '#ffffff',
+                                                                borderRadius: '20px',
+                                                                border: '1.5px solid #e2e8f0',
+                                                                boxShadow: '0 8px 24px -4px rgba(15, 23, 42, 0.06)',
+                                                                overflow: 'hidden',
+                                                                display: 'flex',
+                                                                flexDirection: 'column',
+                                                                justifyContent: 'space-between'
+                                                            }}
+                                                        >
+                                                            {/* Corporate Navy Accent Top Strip */}
+                                                            <div
+                                                                style={{
+                                                                    background: 'linear-gradient(90deg, #0f172a 0%, #1e3a8a 100%)',
+                                                                    padding: '10px 20px',
+                                                                    display: 'flex',
+                                                                    justifyContent: 'space-between',
+                                                                    alignItems: 'center',
+                                                                    color: '#ffffff'
+                                                                }}
+                                                            >
+                                                                <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                                                                    {corpPkg.durationType} • {corpPkg.durationHours || (corpPkg.durationType === 'Half-Day' ? 4 : 8)} Hours
+                                                                </span>
+                                                                {corpPkg.weekdaysOnly && (
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '2px 8px',
+                                                                            borderRadius: '9999px',
+                                                                            background: 'rgba(255,255,255,0.16)',
+                                                                            fontSize: '0.66rem',
+                                                                            fontWeight: 700
+                                                                        }}
+                                                                    >
+                                                                        Mon–Fri Only
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            <div style={{ padding: '22px', display: 'flex', flexDirection: 'column', flex: 1, gap: '16px' }}>
+                                                                <div>
+                                                                    <h5 style={{ margin: '0 0 8px 0', fontSize: '1.16rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>
+                                                                        {corpPkg.packageName}
+                                                                    </h5>
+                                                                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                                                                        <span style={{ fontSize: '1.75rem', fontWeight: 900, color: '#be123c', letterSpacing: '-0.02em' }}>
+                                                                            ₹{perRate.toLocaleString('en-IN')}
+                                                                        </span>
+                                                                        <span style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>
+                                                                            / delegate
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Interactive Delegate Calculator Box */}
+                                                                <div
+                                                                    style={{
+                                                                        background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+                                                                        borderRadius: '14px',
+                                                                        padding: '14px 16px',
+                                                                        border: '1px solid #e2e8f0'
+                                                                    }}
+                                                                >
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                                                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155' }}>
+                                                                            Headcount ({minD}–{maxD} Delegates)
+                                                                        </span>
+                                                                        <input
+                                                                            type="number"
+                                                                            min={minD}
+                                                                            max={maxD}
+                                                                            value={currentDelegates}
+                                                                            onChange={(e) => setDelegateCounts(prev => ({ ...prev, [cIdx]: e.target.value }))}
+                                                                            style={{
+                                                                                width: '72px',
+                                                                                padding: '5px 8px',
+                                                                                borderRadius: '8px',
+                                                                                border: '1.5px solid #cbd5e1',
+                                                                                background: '#ffffff',
+                                                                                fontWeight: 800,
+                                                                                fontSize: '0.86rem',
+                                                                                color: '#0f172a',
+                                                                                textAlign: 'center'
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                    <input
+                                                                        type="range"
+                                                                        min={minD}
+                                                                        max={maxD}
+                                                                        value={Math.min(maxD, Math.max(minD, currentDelegates))}
+                                                                        onChange={(e) => setDelegateCounts(prev => ({ ...prev, [cIdx]: e.target.value }))}
+                                                                        style={{ width: '100%', accentColor: '#be123c', cursor: 'pointer', margin: '4px 0' }}
+                                                                    />
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                                                                        <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Estimated Total:</span>
+                                                                        <strong style={{ color: '#0f172a', fontSize: '1.05rem', fontWeight: 800 }}>
+                                                                            ₹{estimatedSubtotal.toLocaleString('en-IN')}{' '}
+                                                                            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>+ GST</span>
+                                                                        </strong>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Corporate Inclusions */}
+                                                                {Array.isArray(corpPkg.inclusions) && corpPkg.inclusions.length > 0 && (
+                                                                    <div style={{ flex: 1 }}>
+                                                                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
+                                                                            Package Inclusions
+                                                                        </div>
+                                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                                                                            {corpPkg.inclusions.map((inc, iIdx) => (
+                                                                                <div key={iIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.82rem', color: '#1e293b', lineHeight: 1.4 }}>
+                                                                                    <FiCheckCircle size={14} style={{ color: '#10b981', flexShrink: 0, marginTop: '2px' }} />
+                                                                                    <span>{inc}</span>
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+
+                                                                {/* Action CTAs */}
+                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '14px', borderTop: '1px solid #f1f5f9', marginTop: 'auto' }}>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setSelectedPackage({
+                                                                                packageName: `${corpPkg.packageName} (${corpPkg.durationType})`,
+                                                                                tier: corpPkg.durationType,
+                                                                                pricingModel: 'per_delegate',
+                                                                                durationType: corpPkg.durationType,
+                                                                                pricePerDelegate: perRate,
+                                                                                delegateCount: currentDelegates,
+                                                                                minDelegates: minD,
+                                                                                maxDelegates: maxD,
+                                                                                price: estimatedSubtotal,
+                                                                                guestCount: currentDelegates,
+                                                                                inclusions: corpPkg.inclusions || []
+                                                                            });
+                                                                            setActiveTab('availability');
+                                                                        }}
+                                                                        style={{
+                                                                            width: '100%',
+                                                                            padding: '12px 18px',
+                                                                            borderRadius: '9999px',
+                                                                            border: 'none',
+                                                                            background: 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)',
+                                                                            color: '#ffffff',
+                                                                            fontWeight: 700,
+                                                                            fontSize: '0.84rem',
+                                                                            cursor: 'pointer',
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            gap: '8px',
+                                                                            boxShadow: '0 6px 16px rgba(190, 18, 60, 0.2)'
+                                                                        }}
+                                                                    >
+                                                                        <FiCalendar size={14} />
+                                                                        <span>Book Corporate Package</span>
+                                                                    </button>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setProposalForm(prev => ({
+                                                                                ...prev,
+                                                                                pricingMode: 'corporate',
+                                                                                corporatePackageIdx: cIdx,
+                                                                                guests: currentDelegates
+                                                                            }));
+                                                                            setShowProposalModal(true);
+                                                                        }}
+                                                                        style={{
+                                                                            width: '100%',
+                                                                            padding: '10px 16px',
+                                                                            borderRadius: '9999px',
+                                                                            border: '1.5px solid #cbd5e1',
+                                                                            background: '#ffffff',
+                                                                            color: '#334155',
+                                                                            fontWeight: 700,
+                                                                            fontSize: '0.78rem',
+                                                                            cursor: 'pointer',
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            gap: '8px'
+                                                                        }}
+                                                                    >
+                                                                        <FiDownload size={13} />
+                                                                        <span>Auto-Calculate PDF Quote</span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -3306,6 +3925,43 @@ const VenueDetailsPage = () => {
                                             </button>
                                         </div>
                                         <button
+                                            type="button"
+                                            onClick={() => setShowTourModal(true)}
+                                            style={{
+                                                width: '100%',
+                                                padding: '13px 18px',
+                                                borderRadius: '9999px',
+                                                border: '1.5px solid #fecdd3',
+                                                background: 'linear-gradient(135deg, #fff1f2 0%, #ffffff 100%)',
+                                                color: '#be123c',
+                                                fontSize: '0.86rem',
+                                                fontWeight: 700,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '8px',
+                                                cursor: 'pointer',
+                                                boxShadow: '0 4px 12px rgba(190, 18, 60, 0.08)',
+                                                transition: 'all 0.2s ease'
+                                            }}
+                                        >
+                                            <FiVideo size={16} />
+                                            <span>Book a Venue Tour</span>
+                                            <span
+                                                style={{
+                                                    fontSize: '0.62rem',
+                                                    padding: '2px 8px',
+                                                    borderRadius: '9999px',
+                                                    background: '#be123c',
+                                                    color: '#ffffff',
+                                                    fontWeight: 700,
+                                                    letterSpacing: '0.03em'
+                                                }}
+                                            >
+                                                FREE
+                                            </span>
+                                        </button>
+                                        <button
                                             className="btn btn-outline-dark w-100 rounded-pill py-3 fw-bold d-flex align-items-center justify-content-center gap-2"
                                             style={{ fontSize: '0.85rem' }}
                                             onClick={() => setShowProposalModal(true)}
@@ -3562,6 +4218,16 @@ const VenueDetailsPage = () => {
                 );
             })()}
 
+            {/* Book a Venue Tour Modal */}
+            <BookTourModal
+                isOpen={showTourModal}
+                onClose={() => setShowTourModal(false)}
+                venue={venue}
+                user={user}
+                onRequireLogin={() => setShowLoginPrompt(true)}
+                onSuccess={() => showToast('Venue tour request submitted! Check Profile > Venue Tours for updates.', 'success')}
+            />
+
             {/* Proposal Modal */}
             {showProposalModal && (
                 <div className="modal-overlay d-flex align-items-center justify-content-center p-3" style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(10px)', zIndex: 9999 }}>
@@ -3570,37 +4236,134 @@ const VenueDetailsPage = () => {
                             <h5 className="fw-bold mb-0 text-danger">Generate Instant Proposal</h5>
                             <button className="btn btn-link text-dark p-0" onClick={() => setShowProposalModal(false)}><FaTimes size={20}/></button>
                         </div>
-                        
-                        <div className="mb-3">
-                            <label className="form-label small fw-bold">Number of Guests *</label>
-                            <input type="number" className="form-control" value={proposalForm.guests} onChange={(e) => setProposalForm({...proposalForm, guests: e.target.value})} placeholder="e.g. 500" />
-                        </div>
 
-                        <div className="mb-3">
-                            <label className="form-label small fw-bold">Event Shift</label>
-                            <select className="form-select" value={proposalForm.shift} onChange={(e) => setProposalForm({...proposalForm, shift: e.target.value})}>
-                                <option value="Morning">Morning ({format12Hour(venue.morningTimeFrom)} - {format12Hour(venue.morningTimeTo)})</option>
-                                <option value="Evening">Evening ({format12Hour(venue.eveningTimeFrom)} - {format12Hour(venue.eveningTimeTo)})</option>
-                                <option value="Full Day">Full Day</option>
-                            </select>
-                        </div>
-
-                        <div className="mb-3">
-                            <label className="form-label small fw-bold">AC Preference</label>
-                            <select className="form-select" value={proposalForm.ac} onChange={(e) => setProposalForm({...proposalForm, ac: e.target.value})}>
-                                <option value="Non-AC">Non-AC</option>
-                                {venue.facilities?.ac && <option value="AC">AC (Extra charges may apply)</option>}
-                            </select>
-                        </div>
-
-                        {venue.catering?.available && (
-                            <div className="mb-4">
-                                <label className="form-label small fw-bold">Food Preference</label>
-                                <select className="form-select" value={proposalForm.food} onChange={(e) => setProposalForm({...proposalForm, food: e.target.value})}>
-                                    <option value="None">No Catering required</option>
-                                    <option value={venue.catering.type}>{venue.catering.type} Catering</option>
-                                </select>
+                        {(venue.corporateDayPackages || []).length > 0 && (
+                            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+                                {[
+                                    { id: 'standard', label: 'Standard Hall Rent' },
+                                    { id: 'corporate', label: 'Corporate Per-Delegate' }
+                                ].map(mode => {
+                                    const active = proposalForm.pricingMode === mode.id;
+                                    return (
+                                        <button
+                                            key={mode.id}
+                                            type="button"
+                                            onClick={() => setProposalForm(prev => ({
+                                                ...prev,
+                                                pricingMode: mode.id,
+                                                guests: mode.id === 'corporate'
+                                                    ? (venue.corporateDayPackages[0]?.minDelegates || 20)
+                                                    : prev.guests
+                                            }))}
+                                            style={{
+                                                flex: 1,
+                                                padding: '9px 12px',
+                                                borderRadius: '10px',
+                                                border: active ? '1.5px solid #be123c' : '1.5px solid #e2e8f0',
+                                                background: active ? '#fff1f2' : '#ffffff',
+                                                color: active ? '#be123c' : '#475569',
+                                                fontWeight: 700,
+                                                fontSize: '0.78rem',
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            {mode.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
+                        )}
+
+                        {proposalForm.pricingMode === 'corporate' && (venue.corporateDayPackages || []).length > 0 ? (
+                            <>
+                                <div style={{ marginBottom: '12px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+                                        Select Corporate Day Package *
+                                    </label>
+                                    <select
+                                        value={proposalForm.corporatePackageIdx}
+                                        onChange={(e) => {
+                                            const idx = Number(e.target.value);
+                                            const pkg = venue.corporateDayPackages[idx];
+                                            setProposalForm(prev => ({
+                                                ...prev,
+                                                corporatePackageIdx: idx,
+                                                guests: pkg?.minDelegates || prev.guests || 20
+                                            }));
+                                        }}
+                                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1.5px solid #e2e8f0' }}
+                                    >
+                                        {(venue.corporateDayPackages || []).map((cp, idx) => (
+                                            <option key={idx} value={idx}>
+                                                {cp.packageName} ({cp.durationType}) — ₹{Number(cp.pricePerDelegate).toLocaleString('en-IN')}/delegate
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div style={{ marginBottom: '14px' }}>
+                                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+                                        Number of Delegates *
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={proposalForm.guests}
+                                        onChange={(e) => setProposalForm({ ...proposalForm, guests: e.target.value })}
+                                        placeholder="e.g. 50"
+                                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1.5px solid #e2e8f0', boxSizing: 'border-box' }}
+                                    />
+                                </div>
+                                {(() => {
+                                    const cp = (venue.corporateDayPackages || [])[Number(proposalForm.corporatePackageIdx) || 0];
+                                    const dCount = Number(proposalForm.guests) || 0;
+                                    const sub = dCount * (Number(cp?.pricePerDelegate) || 0);
+                                    return (
+                                        <div style={{ padding: '12px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '16px', fontSize: '0.82rem' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                                <span style={{ color: '#64748b' }}>Subtotal ({dCount} × ₹{cp?.pricePerDelegate || 0}):</span>
+                                                <strong>₹{sub.toLocaleString('en-IN')}</strong>
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                                <span style={{ color: '#64748b' }}>Est. Total (incl. 18% GST):</span>
+                                                <strong style={{ color: '#be123c' }}>₹{Math.round(sub * 1.18).toLocaleString('en-IN')}</strong>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+                            </>
+                        ) : (
+                            <>
+                                <div className="mb-3">
+                                    <label className="form-label small fw-bold">Number of Guests *</label>
+                                    <input type="number" className="form-control" value={proposalForm.guests} onChange={(e) => setProposalForm({...proposalForm, guests: e.target.value})} placeholder="e.g. 500" />
+                                </div>
+
+                                <div className="mb-3">
+                                    <label className="form-label small fw-bold">Event Shift</label>
+                                    <select className="form-select" value={proposalForm.shift} onChange={(e) => setProposalForm({...proposalForm, shift: e.target.value})}>
+                                        <option value="Morning">Morning ({format12Hour(venue.morningTimeFrom)} - {format12Hour(venue.morningTimeTo)})</option>
+                                        <option value="Evening">Evening ({format12Hour(venue.eveningTimeFrom)} - {format12Hour(venue.eveningTimeTo)})</option>
+                                        <option value="Full Day">Full Day</option>
+                                    </select>
+                                </div>
+
+                                <div className="mb-3">
+                                    <label className="form-label small fw-bold">AC Preference</label>
+                                    <select className="form-select" value={proposalForm.ac} onChange={(e) => setProposalForm({...proposalForm, ac: e.target.value})}>
+                                        <option value="Non-AC">Non-AC</option>
+                                        {venue.facilities?.ac && <option value="AC">AC (Extra charges may apply)</option>}
+                                    </select>
+                                </div>
+
+                                {venue.catering?.available && (
+                                    <div className="mb-4">
+                                        <label className="form-label small fw-bold">Food Preference</label>
+                                        <select className="form-select" value={proposalForm.food} onChange={(e) => setProposalForm({...proposalForm, food: e.target.value})}>
+                                            <option value="None">No Catering required</option>
+                                            <option value={venue.catering.type}>{venue.catering.type} Catering</option>
+                                        </select>
+                                    </div>
+                                )}
+                            </>
                         )}
 
                         <button className="btn btn-danger w-100 py-3 rounded-pill fw-bold shadow-sm" onClick={handleGenerateProposal}>

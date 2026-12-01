@@ -114,6 +114,15 @@ const MahalProfile = () => {
         brideRoom: false,
         groomRoom: false,
 
+        // 3B. Corporate Seating Arrangement Breakdown
+        seatingArrangements: {
+            theater: '',
+            uShape: '',
+            boardroom: '',
+            classroom: '',
+            banquet: ''
+        },
+
         // 4. Pricing / Rent
         // rentType removed as per request
         morningPrice: '',
@@ -229,6 +238,9 @@ const MahalProfile = () => {
         // 12. All-Inclusive Event Packages
         eventPackages: [],
 
+        // 12B. Corporate Per-Delegate Day Packages
+        corporateDayPackages: [],
+
         // 13. Terms
         terms: '',
 
@@ -316,6 +328,19 @@ const MahalProfile = () => {
             ...pkg,
             inclusionsText: Array.isArray(pkg.inclusions) ? pkg.inclusions.join('\n') : (pkg.inclusionsText || '')
         }));
+
+        completeHall.corporateDayPackages = (hall.corporateDayPackages || []).map(pkg => ({
+            ...pkg,
+            inclusionsText: Array.isArray(pkg.inclusions) ? pkg.inclusions.join('\n') : (pkg.inclusionsText || '')
+        }));
+
+        completeHall.seatingArrangements = {
+            theater: hall.seatingArrangements?.theater || '',
+            uShape: hall.seatingArrangements?.uShape || '',
+            boardroom: hall.seatingArrangements?.boardroom || '',
+            classroom: hall.seatingArrangements?.classroom || '',
+            banquet: hall.seatingArrangements?.banquet || ''
+        };
 
         completeHall.virtualTour = {
             enabled: hall.virtualTour?.enabled || false,
@@ -520,6 +545,45 @@ const MahalProfile = () => {
         }));
     };
 
+    const addCorporateDayPackage = () => {
+        setCurrentHall(prev => ({
+            ...prev,
+            corporateDayPackages: [
+                ...(prev.corporateDayPackages || []),
+                {
+                    packageName: 'Executive Full-Day Offsite',
+                    durationType: 'Full-Day',
+                    durationHours: 8,
+                    pricePerDelegate: 1499,
+                    minDelegates: 20,
+                    maxDelegates: 150,
+                    weekdaysOnly: false,
+                    description: 'Complete corporate conference & offsite package per attendee.',
+                    inclusionsText: 'High-Speed Business Wi-Fi\nProjector / LED Wall & Wireless Mics\nWelcome Tea / Coffee & Cookies\nExecutive Buffet Lunch\nEvening Hi-Tea & Snacks\nNotepads, Pens & Bottled Water'
+                }
+            ]
+        }));
+    };
+
+    const removeCorporateDayPackage = (index) => {
+        setCurrentHall(prev => ({
+            ...prev,
+            corporateDayPackages: (prev.corporateDayPackages || []).filter((_, i) => i !== index)
+        }));
+    };
+
+    const handleCorporateDayPackageChange = (index, field, value) => {
+        const updated = [...(currentHall.corporateDayPackages || [])];
+        updated[index] = { ...updated[index], [field]: value };
+        if (field === 'durationType') {
+            updated[index].durationHours = value === 'Half-Day' ? 4 : 8;
+        }
+        setCurrentHall(prev => ({
+            ...prev,
+            corporateDayPackages: updated
+        }));
+    };
+
 
     // File Handlers
     // Note: We store the ACTUAL File object for upload, and a URL for preview.
@@ -683,7 +747,7 @@ const MahalProfile = () => {
         Object.keys(currentHall).forEach(key => {
             if ([
                 'galleryImages', 'coverImage', 'brochureUrl', 'decoration', 'stalls', 
-                'utensils', 'catering', 'facilities', 'corporateAmenities', 'eventPackages', 
+                'utensils', 'catering', 'facilities', 'corporateAmenities', 'eventPackages', 'corporateDayPackages', 'seatingArrangements',
                 'virtualTour', 'floorPlan', 'terms', 'vendorId', '_id', '__v', 'createdAt', 'updatedAt'
             ].includes(key)) return;
             if (currentHall[key] !== null && currentHall[key] !== undefined) {
@@ -762,6 +826,28 @@ const MahalProfile = () => {
                 : (pkg.inclusions || [])
         }));
         formData.append('eventPackages', JSON.stringify(formattedEventPackages));
+
+        const formattedCorporateDayPackages = (currentHall.corporateDayPackages || []).map(pkg => ({
+            ...pkg,
+            durationHours: Number(pkg.durationHours) || (pkg.durationType === 'Half-Day' ? 4 : 8),
+            pricePerDelegate: Number(pkg.pricePerDelegate) || 0,
+            minDelegates: Number(pkg.minDelegates) || 15,
+            maxDelegates: Number(pkg.maxDelegates) || 200,
+            weekdaysOnly: Boolean(pkg.weekdaysOnly),
+            inclusions: typeof pkg.inclusionsText === 'string'
+                ? pkg.inclusionsText.split('\n').map(s => s.trim()).filter(Boolean)
+                : (pkg.inclusions || [])
+        }));
+        formData.append('corporateDayPackages', JSON.stringify(formattedCorporateDayPackages));
+
+        const cleanSeatingArrangements = {
+            theater: Number(currentHall.seatingArrangements?.theater) || 0,
+            uShape: Number(currentHall.seatingArrangements?.uShape) || 0,
+            boardroom: Number(currentHall.seatingArrangements?.boardroom) || 0,
+            classroom: Number(currentHall.seatingArrangements?.classroom) || 0,
+            banquet: Number(currentHall.seatingArrangements?.banquet) || 0
+        };
+        formData.append('seatingArrangements', JSON.stringify(cleanSeatingArrangements));
 
         // Virtual Tour & Floor Plan
         const cleanVirtualTour = {
@@ -1162,6 +1248,104 @@ const MahalProfile = () => {
                                                     {/* Toggles */}
                                                     <div className="form-check form-switch"><input className="form-check-input" type="checkbox" role="switch" id="brideRoom" name="brideRoom" checked={currentHall.brideRoom} onChange={handleFormChange} /><label className="form-check-label fw-bold small" htmlFor="brideRoom">Bride Room Available</label></div>
                                                     <div className="form-check form-switch"><input className="form-check-input" type="checkbox" role="switch" id="groomRoom" name="groomRoom" checked={currentHall.groomRoom} onChange={handleFormChange} /><label className="form-check-label fw-bold small" htmlFor="groomRoom">Groom Room Available</label></div>
+                                                </div>
+                                            </div>
+
+                                            {/* 3B. Corporate Seating Arrangement Breakdown (Pure Inline CSS) */}
+                                            <div style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1.5px solid #f1f5f9' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+                                                    <div>
+                                                        <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a' }}>
+                                                            3B. Corporate Seating Arrangement Breakdown
+                                                        </div>
+                                                        <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
+                                                            Enter maximum guest capacity for each layout setup (leave blank or 0 if not offered).
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const base = Number(currentHall.seatingCapacity) || 0;
+                                                            if (base <= 0) {
+                                                                showToast('Please enter total Seating Capacity above first.', 'error');
+                                                                return;
+                                                            }
+                                                            setCurrentHall(prev => ({
+                                                                ...prev,
+                                                                seatingArrangements: {
+                                                                    theater: base,
+                                                                    banquet: Math.max(10, Math.round(base * 0.65)),
+                                                                    classroom: Math.max(10, Math.round(base * 0.5)),
+                                                                    uShape: Math.max(8, Math.round(base * 0.2)),
+                                                                    boardroom: Math.max(6, Math.min(60, Math.round(base * 0.12)))
+                                                                }
+                                                            }));
+                                                        }}
+                                                        style={{
+                                                            padding: '8px 16px',
+                                                            borderRadius: '9999px',
+                                                            border: '1.5px solid #cbd5e1',
+                                                            background: '#f8fafc',
+                                                            color: '#0f172a',
+                                                            fontSize: '0.76rem',
+                                                            fontWeight: 700,
+                                                            cursor: 'pointer'
+                                                        }}
+                                                    >
+                                                        Auto-Estimate from Total Seating
+                                                    </button>
+                                                </div>
+
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
+                                                    {[
+                                                        { key: 'theater', label: 'Theater', hint: 'Rows facing stage' },
+                                                        { key: 'banquet', label: 'Banquet', hint: 'Round dining tables' },
+                                                        { key: 'classroom', label: 'Classroom', hint: 'Desks & chairs' },
+                                                        { key: 'uShape', label: 'U-Shape', hint: 'Interactive U table' },
+                                                        { key: 'boardroom', label: 'Boardroom', hint: 'Single conference table' }
+                                                    ].map(item => (
+                                                        <div
+                                                            key={item.key}
+                                                            style={{
+                                                                padding: '12px 14px',
+                                                                borderRadius: '14px',
+                                                                background: '#f8fafc',
+                                                                border: '1.5px solid #e2e8f0'
+                                                            }}
+                                                        >
+                                                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, color: '#0f172a', marginBottom: '2px' }}>
+                                                                {item.label}
+                                                            </label>
+                                                            <div style={{ fontSize: '0.68rem', color: '#64748b', marginBottom: '8px' }}>
+                                                                {item.hint}
+                                                            </div>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                placeholder="e.g. 200"
+                                                                value={currentHall.seatingArrangements?.[item.key] ?? ''}
+                                                                onChange={(e) => setCurrentHall(prev => ({
+                                                                    ...prev,
+                                                                    seatingArrangements: {
+                                                                        ...(prev.seatingArrangements || {}),
+                                                                        [item.key]: e.target.value
+                                                                    }
+                                                                }))}
+                                                                style={{
+                                                                    width: '100%',
+                                                                    padding: '8px 10px',
+                                                                    borderRadius: '10px',
+                                                                    border: '1.5px solid #cbd5e1',
+                                                                    background: '#ffffff',
+                                                                    fontSize: '0.86rem',
+                                                                    fontWeight: 700,
+                                                                    color: '#0f172a',
+                                                                    boxSizing: 'border-box',
+                                                                    outline: 'none'
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    ))}
                                                 </div>
                                             </div>
                                         </div>
@@ -2161,6 +2345,318 @@ const MahalProfile = () => {
                                                             </div>
                                                         );
                                                     })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* 12B. Corporate Per-Delegate Day Packages (Executive Pure Inline CSS) */}
+                                    <div className="col-12 col-xl-10 mx-auto">
+                                        <div
+                                            style={{
+                                                background: '#ffffff',
+                                                borderRadius: '20px',
+                                                padding: '28px',
+                                                boxShadow: '0 10px 30px -5px rgba(15, 23, 42, 0.06)',
+                                                border: '1.5px solid #e2e8f0'
+                                            }}
+                                        >
+                                            {/* Header */}
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    flexWrap: 'wrap',
+                                                    gap: '14px',
+                                                    paddingBottom: '18px',
+                                                    marginBottom: '20px',
+                                                    borderBottom: '1.5px solid #f1f5f9'
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                                                    <div
+                                                        style={{
+                                                            width: '4px',
+                                                            height: '40px',
+                                                            borderRadius: '4px',
+                                                            background: 'linear-gradient(180deg, #be123c 0%, #f43f5e 100%)',
+                                                            flexShrink: 0,
+                                                            marginTop: '2px'
+                                                        }}
+                                                    />
+                                                    <div>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                                                            <h4 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>
+                                                                12B. Per-Delegate Day Packages (Corporate Offsites)
+                                                            </h4>
+                                                            <span
+                                                                style={{
+                                                                    padding: '3px 10px',
+                                                                    borderRadius: '9999px',
+                                                                    background: '#eff6ff',
+                                                                    color: '#1d4ed8',
+                                                                    border: '1px solid #bfdbfe',
+                                                                    fontSize: '0.68rem',
+                                                                    fontWeight: 700,
+                                                                    letterSpacing: '0.03em'
+                                                                }}
+                                                            >
+                                                                B2B / CORPORATE
+                                                            </span>
+                                                        </div>
+                                                        <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748b' }}>
+                                                            Configure Half-Day and Full-Day per-person rates for corporate meetings, workshops, and team offsites.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={addCorporateDayPackage}
+                                                    style={{
+                                                        padding: '10px 20px',
+                                                        borderRadius: '9999px',
+                                                        border: 'none',
+                                                        background: 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)',
+                                                        color: '#ffffff',
+                                                        fontSize: '0.8rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer',
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '6px',
+                                                        boxShadow: '0 4px 14px rgba(190, 18, 60, 0.25)'
+                                                    }}
+                                                >
+                                                    + Add Corporate Day Package
+                                                </button>
+                                            </div>
+
+                                            {(currentHall.corporateDayPackages || []).length === 0 ? (
+                                                <div
+                                                    style={{
+                                                        padding: '32px 24px',
+                                                        borderRadius: '16px',
+                                                        background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+                                                        border: '1.5px dashed #cbd5e1',
+                                                        textAlign: 'center',
+                                                        color: '#64748b',
+                                                        fontSize: '0.86rem'
+                                                    }}
+                                                >
+                                                    <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                                        No corporate per-delegate packages configured yet
+                                                    </div>
+                                                    <div>
+                                                        Click <strong>+ Add Corporate Day Package</strong> above to set Half-Day (4h) or Full-Day (8h) per-person pricing.
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                                                    {(currentHall.corporateDayPackages || []).map((pkg, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            style={{
+                                                                borderRadius: '16px',
+                                                                border: '1.5px solid #e2e8f0',
+                                                                background: '#ffffff',
+                                                                overflow: 'hidden',
+                                                                boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)'
+                                                            }}
+                                                        >
+                                                            {/* Card Top Bar */}
+                                                            <div
+                                                                style={{
+                                                                    background: '#f8fafc',
+                                                                    padding: '12px 20px',
+                                                                    borderBottom: '1px solid #e2e8f0',
+                                                                    display: 'flex',
+                                                                    justifyContent: 'space-between',
+                                                                    alignItems: 'center',
+                                                                    flexWrap: 'wrap',
+                                                                    gap: '10px'
+                                                                }}
+                                                            >
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '4px 10px',
+                                                                            borderRadius: '8px',
+                                                                            background: '#0f172a',
+                                                                            color: '#ffffff',
+                                                                            fontSize: '0.72rem',
+                                                                            fontWeight: 800
+                                                                        }}
+                                                                    >
+                                                                        #{idx + 1}
+                                                                    </span>
+                                                                    <span style={{ fontWeight: 800, fontSize: '0.94rem', color: '#0f172a' }}>
+                                                                        {pkg.packageName || `Corporate Day Package #${idx + 1}`}
+                                                                    </span>
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '3px 10px',
+                                                                            borderRadius: '9999px',
+                                                                            background: pkg.durationType === 'Half-Day' ? '#fef3c7' : '#dcfce7',
+                                                                            color: pkg.durationType === 'Half-Day' ? '#92400e' : '#166534',
+                                                                            fontSize: '0.7rem',
+                                                                            fontWeight: 700
+                                                                        }}
+                                                                    >
+                                                                        {pkg.durationType || 'Full-Day'}
+                                                                    </span>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeCorporateDayPackage(idx)}
+                                                                    style={{
+                                                                        padding: '6px 14px',
+                                                                        borderRadius: '9999px',
+                                                                        border: '1px solid #fecaca',
+                                                                        background: '#fff1f2',
+                                                                        color: '#be123c',
+                                                                        fontSize: '0.74rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    Remove Package
+                                                                </button>
+                                                            </div>
+
+                                                            {/* Card Body (Balanced Rows - Zero Orphan Inputs) */}
+                                                            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                                                {/* Row 1: Title & Duration Type */}
+                                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+                                                                    <div>
+                                                                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                                                                            Package Title *
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            placeholder="e.g., Executive Full-Day Offsite"
+                                                                            value={pkg.packageName || ''}
+                                                                            onChange={(e) => handleCorporateDayPackageChange(idx, 'packageName', e.target.value)}
+                                                                            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #cbd5e1', background: '#ffffff', fontSize: '0.88rem', color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                                                                            Duration Type
+                                                                        </label>
+                                                                        <select
+                                                                            value={pkg.durationType || 'Full-Day'}
+                                                                            onChange={(e) => handleCorporateDayPackageChange(idx, 'durationType', e.target.value)}
+                                                                            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #cbd5e1', background: '#ffffff', fontSize: '0.88rem', color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                                                                        >
+                                                                            <option value="Half-Day">Half-Day (4 Hours)</option>
+                                                                            <option value="Full-Day">Full-Day (8 Hours)</option>
+                                                                        </select>
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Row 2: Rate Per Delegate + Min + Max (3 Balanced Columns) */}
+                                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '14px' }}>
+                                                                    <div>
+                                                                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                                                                            Rate Per Delegate (₹) *
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            placeholder="e.g., 1499"
+                                                                            value={pkg.pricePerDelegate || ''}
+                                                                            onChange={(e) => handleCorporateDayPackageChange(idx, 'pricePerDelegate', e.target.value)}
+                                                                            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #cbd5e1', background: '#ffffff', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                                                                            Min Delegates
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            value={pkg.minDelegates || 15}
+                                                                            onChange={(e) => handleCorporateDayPackageChange(idx, 'minDelegates', e.target.value)}
+                                                                            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #cbd5e1', background: '#ffffff', fontSize: '0.88rem', color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                                                                        />
+                                                                    </div>
+                                                                    <div>
+                                                                        <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                                                                            Max Delegates
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            value={pkg.maxDelegates || 200}
+                                                                            onChange={(e) => handleCorporateDayPackageChange(idx, 'maxDelegates', e.target.value)}
+                                                                            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #cbd5e1', background: '#ffffff', fontSize: '0.88rem', color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Row 3: Weekday Restriction Pill */}
+                                                                <label
+                                                                    htmlFor={`weekdaysOnly-${idx}`}
+                                                                    style={{
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        justifyContent: 'space-between',
+                                                                        gap: '12px',
+                                                                        padding: '12px 16px',
+                                                                        borderRadius: '12px',
+                                                                        background: pkg.weekdaysOnly ? '#fff1f2' : '#f8fafc',
+                                                                        border: pkg.weekdaysOnly ? '1.5px solid #fecdd3' : '1px solid #e2e8f0',
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    <div>
+                                                                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>
+                                                                            Available on Weekdays (Mon–Fri) Only
+                                                                        </div>
+                                                                        <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                                                            Reserve weekends for high-value weddings while filling Mon–Fri corporate bookings
+                                                                        </div>
+                                                                    </div>
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        id={`weekdaysOnly-${idx}`}
+                                                                        checked={Boolean(pkg.weekdaysOnly)}
+                                                                        onChange={(e) => handleCorporateDayPackageChange(idx, 'weekdaysOnly', e.target.checked)}
+                                                                        style={{ width: '18px', height: '18px', accentColor: '#be123c', cursor: 'pointer', flexShrink: 0 }}
+                                                                    />
+                                                                </label>
+
+                                                                {/* Row 4: Inclusions */}
+                                                                <div>
+                                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                                        <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', margin: 0 }}>
+                                                                            Included Corporate Perks (One per line)
+                                                                        </label>
+                                                                        <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                                                            Press Enter to add another item
+                                                                        </span>
+                                                                    </div>
+                                                                    <textarea
+                                                                        rows={5}
+                                                                        value={pkg.inclusionsText || ''}
+                                                                        onChange={(e) => handleCorporateDayPackageChange(idx, 'inclusionsText', e.target.value)}
+                                                                        style={{
+                                                                            width: '100%',
+                                                                            padding: '12px 14px',
+                                                                            borderRadius: '12px',
+                                                                            border: '1.5px solid #cbd5e1',
+                                                                            background: '#ffffff',
+                                                                            fontSize: '0.84rem',
+                                                                            lineHeight: 1.6,
+                                                                            color: '#0f172a',
+                                                                            boxSizing: 'border-box',
+                                                                            outline: 'none'
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
                                                 </div>
                                             )}
                                         </div>

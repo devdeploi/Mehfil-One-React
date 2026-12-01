@@ -4,7 +4,7 @@ import axios from 'axios';
 import {
     FiUser, FiMail, FiPhone, FiMapPin, FiLogOut, FiArrowLeft,
     FiEdit3, FiAward, FiSettings, FiCalendar, FiCamera, FiX,
-    FiCheckCircle, FiClock, FiActivity, FiStar, FiGrid, FiList, FiHome, FiHeart, FiXCircle, FiMessageCircle
+    FiCheckCircle, FiClock, FiActivity, FiStar, FiGrid, FiList, FiHome, FiHeart, FiXCircle, FiMessageCircle, FiVideo, FiExternalLink
 } from 'react-icons/fi';
 import { API_URL } from '../../utils/function';
 import { io } from 'socket.io-client';
@@ -22,7 +22,9 @@ const UserProfilePage = () => {
     const [showEditModal, setShowEditModal] = useState(false);
     const [bookings, setBookings] = useState([]);
     const [bookingsLoading, setBookingsLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState('profile'); // 'profile', 'bookings', 'wishlist', 'messages'
+    const [tours, setTours] = useState([]);
+    const [toursLoading, setToursLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState('profile'); // 'profile', 'bookings', 'tours', 'wishlist', 'messages'
 
     const location = useLocation();
     const [contactVendorId, setContactVendorId] = useState(null);
@@ -88,6 +90,10 @@ const UserProfilePage = () => {
             });
         });
 
+        sock.on('tourStatusUpdated', (updatedTour) => {
+            setTours(prev => prev.map(t => t._id === updatedTour._id ? updatedTour : t));
+        });
+
         return () => sock.close();
     }, [user, contactVendorId]);
 
@@ -141,11 +147,36 @@ const UserProfilePage = () => {
         }
     };
 
+    const fetchUserTours = async (userId) => {
+        try {
+            setToursLoading(true);
+            const res = await axios.get(`${API_URL}/tours/user/${userId}`);
+            setTours(res.data.tours || []);
+        } catch (err) {
+            console.error("Failed to fetch tours", err);
+        } finally {
+            setToursLoading(false);
+        }
+    };
+
+    const handleCancelTour = async (tourId) => {
+        if (!window.confirm("Cancel this scheduled venue tour?")) return;
+        try {
+            const res = await axios.patch(`${API_URL}/tours/${tourId}/status`, { status: 'cancelled' });
+            setTours(prev => prev.map(t => t._id === tourId ? res.data.tour : t));
+            showToast("Venue tour cancelled.", "success");
+        } catch (err) {
+            console.error("Failed to cancel tour", err);
+            showToast("Failed to cancel tour. Please try again.", "error");
+        }
+    };
+
     useEffect(() => {
         const storedUser = JSON.parse(localStorage.getItem('user'));
         if (storedUser?.id) {
             fetchUserProfile();
             fetchUserBookings(storedUser.id);
+            fetchUserTours(storedUser.id);
             fetchConversations(storedUser.id);
         } else {
             navigate('/user/login');
@@ -269,7 +300,7 @@ const UserProfilePage = () => {
                     {/* Right Column: Tabbed Content */}
                     <div className="col-lg-8">
                         {/* Custom Tabs */}
-                        <div className="p-tabs-nav shadow-sm mb-4" style={{ display: 'flex', gap: '5px' }}>
+                        <div className="p-tabs-nav shadow-sm mb-4" style={{ display: 'flex', gap: '5px', overflowX: 'auto', whiteSpace: 'nowrap' }}>
                             <button
                                 className={`p-tab-btn flex-grow-1 ${activeTab === 'profile' ? 'active' : ''}`}
                                 onClick={() => setActiveTab('profile')}
@@ -281,6 +312,12 @@ const UserProfilePage = () => {
                                 onClick={() => setActiveTab('bookings')}
                             >
                                 <FiActivity /> Bookings
+                            </button>
+                            <button
+                                className={`p-tab-btn flex-grow-1 ${activeTab === 'tours' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('tours')}
+                            >
+                                <FiVideo /> Venue Tours
                             </button>
                             <button
                                 className={`p-tab-btn flex-grow-1 ${activeTab === 'wishlist' ? 'active' : ''}`}
@@ -591,6 +628,230 @@ const UserProfilePage = () => {
                                             </div>
                                         )}
                                     </div>
+                                </div>
+                            ) : activeTab === 'tours' ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    <div
+                                        style={{
+                                            background: '#ffffff',
+                                            borderRadius: '18px',
+                                            padding: '20px 24px',
+                                            border: '1px solid #e2e8f0',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            flexWrap: 'wrap',
+                                            gap: '12px'
+                                        }}
+                                    >
+                                        <div>
+                                            <h4 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                                                My Scheduled Venue Tours
+                                            </h4>
+                                            <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                                                Track your in-person walkthroughs and live video tours
+                                            </p>
+                                        </div>
+                                        <span
+                                            style={{
+                                                padding: '6px 14px',
+                                                borderRadius: '9999px',
+                                                background: '#fff1f2',
+                                                color: '#be123c',
+                                                fontSize: '0.78rem',
+                                                fontWeight: 700,
+                                                border: '1px solid #fecdd3'
+                                            }}
+                                        >
+                                            {tours.length} {tours.length === 1 ? 'Tour' : 'Tours'}
+                                        </span>
+                                    </div>
+
+                                    {toursLoading ? (
+                                        <div style={{ padding: '40px', textAlign: 'center', background: '#ffffff', borderRadius: '18px', color: '#64748b' }}>
+                                            Loading your scheduled tours...
+                                        </div>
+                                    ) : tours.length === 0 ? (
+                                        <div
+                                            style={{
+                                                padding: '48px 24px',
+                                                textAlign: 'center',
+                                                background: '#ffffff',
+                                                borderRadius: '18px',
+                                                border: '1px solid #e2e8f0'
+                                            }}
+                                        >
+                                            <FiVideo size={38} style={{ color: '#cbd5e1', marginBottom: '12px' }} />
+                                            <h5 style={{ margin: '0 0 6px 0', fontWeight: 700, color: '#1e293b' }}>No Venue Tours Scheduled</h5>
+                                            <p style={{ margin: '0 0 18px 0', fontSize: '0.84rem', color: '#64748b' }}>
+                                                Explore venues and click “Book a Venue Tour” to inspect a hall in person or over video.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => navigate('/all-venues')}
+                                                style={{
+                                                    padding: '10px 22px',
+                                                    borderRadius: '9999px',
+                                                    border: 'none',
+                                                    background: 'linear-gradient(135deg, #be123c 0%, #9f1239 100%)',
+                                                    color: '#ffffff',
+                                                    fontWeight: 700,
+                                                    fontSize: '0.84rem',
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                Browse Venues
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        tours.map(tour => {
+                                            const statusColors = {
+                                                pending: { bg: '#fef3c7', color: '#92400e', border: '#fde68a' },
+                                                confirmed: { bg: '#dcfce7', color: '#166534', border: '#bbf7d0' },
+                                                rescheduled: { bg: '#e0f2fe', color: '#075985', border: '#bae6fd' },
+                                                completed: { bg: '#f1f5f9', color: '#334155', border: '#cbd5e1' },
+                                                cancelled: { bg: '#fee2e2', color: '#991b1b', border: '#fecaca' },
+                                                declined: { bg: '#fee2e2', color: '#991b1b', border: '#fecaca' }
+                                            };
+                                            const badge = statusColors[tour.status] || statusColors.pending;
+                                            const rawCover = tour.mahalId?.coverImage;
+                                            const venueImg = rawCover
+                                                ? (rawCover.startsWith('http') ? rawCover : `${baseUrl}/${rawCover.replace(/^\/+/, '')}`)
+                                                : null;
+
+                                            return (
+                                                <div
+                                                    key={tour._id}
+                                                    style={{
+                                                        background: '#ffffff',
+                                                        borderRadius: '18px',
+                                                        padding: '18px',
+                                                        border: '1.5px solid #e2e8f0',
+                                                        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.04)',
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        gap: '14px'
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+                                                        <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+                                                            {venueImg ? (
+                                                                <img
+                                                                    src={venueImg}
+                                                                    alt={tour.mahalId?.mahalName}
+                                                                    style={{ width: '64px', height: '64px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }}
+                                                                />
+                                                            ) : (
+                                                                <div style={{ width: '64px', height: '64px', borderRadius: '12px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                                                                    <FiHome size={22} />
+                                                                </div>
+                                                            )}
+                                                            <div>
+                                                                <h5
+                                                                    onClick={() => tour.mahalId?._id && navigate(`/venue/${tour.mahalId._id}`)}
+                                                                    style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 800, color: '#0f172a', cursor: 'pointer' }}
+                                                                >
+                                                                    {tour.mahalId?.mahalName || 'Venue'}
+                                                                </h5>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.78rem', color: '#64748b' }}>
+                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: '#be123c' }}>
+                                                                        {tour.tourType === 'video' ? <FiVideo size={13} /> : <FiMapPin size={13} />}
+                                                                        {tour.tourType === 'video' ? 'Live Video Tour' : 'In-Person Visit'}
+                                                                    </span>
+                                                                    <span>•</span>
+                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                        <FiCalendar size={13} /> {tour.tourDate}
+                                                                    </span>
+                                                                    <span>•</span>
+                                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                        <FiClock size={13} /> {tour.timeSlot}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <span
+                                                            style={{
+                                                                padding: '5px 12px',
+                                                                borderRadius: '9999px',
+                                                                background: badge.bg,
+                                                                color: badge.color,
+                                                                border: `1px solid ${badge.border}`,
+                                                                fontSize: '0.72rem',
+                                                                fontWeight: 700,
+                                                                textTransform: 'uppercase',
+                                                                letterSpacing: '0.04em'
+                                                            }}
+                                                        >
+                                                            {tour.status}
+                                                        </span>
+                                                    </div>
+
+                                                    {tour.vendorNote && (
+                                                        <div
+                                                            style={{
+                                                                padding: '10px 14px',
+                                                                borderRadius: '10px',
+                                                                background: '#f8fafc',
+                                                                borderLeft: '3px solid #be123c',
+                                                                fontSize: '0.8rem',
+                                                                color: '#334155'
+                                                            }}
+                                                        >
+                                                            <strong>Venue Note:</strong> {tour.vendorNote}
+                                                        </div>
+                                                    )}
+
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
+                                                        <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                                                            Event: <strong style={{ color: '#0f172a' }}>{tour.eventType}</strong> • Visitors: <strong style={{ color: '#0f172a' }}>{tour.guestCount}</strong>
+                                                        </div>
+                                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                                            {tour.meetingLink && tour.status === 'confirmed' && (
+                                                                <a
+                                                                    href={tour.meetingLink}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    style={{
+                                                                        padding: '7px 14px',
+                                                                        borderRadius: '9999px',
+                                                                        background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+                                                                        color: '#ffffff',
+                                                                        fontSize: '0.76rem',
+                                                                        fontWeight: 700,
+                                                                        textDecoration: 'none',
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '6px'
+                                                                    }}
+                                                                >
+                                                                    <FiExternalLink size={13} /> Join Video Tour
+                                                                </a>
+                                                            )}
+                                                            {['pending', 'confirmed', 'rescheduled'].includes(tour.status) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleCancelTour(tour._id)}
+                                                                    style={{
+                                                                        padding: '7px 14px',
+                                                                        borderRadius: '9999px',
+                                                                        border: '1px solid #fecaca',
+                                                                        background: '#fff1f2',
+                                                                        color: '#be123c',
+                                                                        fontSize: '0.76rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    Cancel Tour
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
+                                    )}
                                 </div>
                             ) : null}
                         </div>

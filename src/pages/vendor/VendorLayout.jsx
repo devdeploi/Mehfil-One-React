@@ -197,6 +197,11 @@ const VendorLayout = () => {
                         <span className="sa-dock-label">Bookings</span>
                     </NavLink>
 
+                    <NavLink to="/vendor/tours" className="sa-dock-item">
+                        <i className="bi bi-camera-video"></i>
+                        <span className="sa-dock-label">Tours</span>
+                    </NavLink>
+
                     <NavLink to="/vendor/messages" className="sa-dock-item" style={{ position: 'relative' }}>
                         <i className="bi bi-chat-dots"></i>
                         <span className="sa-dock-label">Messages</span>

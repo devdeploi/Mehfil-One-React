@@ -38,6 +38,9 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage
         endDate: '',
         dayShifts: {}, // Map { 'YYYY-MM-DD': 'Shift' }
         guests: '',
+        preferredSeatingLayout: 'Standard',
+        companyName: '',
+        companyGstin: '',
         transactionId: '',
         extraFacilities: {
             ac: { selected: false, price: venue?.facilities?.acPrice || 0 },
@@ -149,12 +152,29 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage
     }, [formData.extraFacilities, numDays]);
 
     const totalAdvance = (venue.advanceAmount || 0) * numDays;
-    const baseAmount = selectedPackage ? Number(selectedPackage.price) : (recommendedPrice + totalFacilitiesPrice);
+    const isPerDelegate = selectedPackage?.pricingModel === 'per_delegate';
+    const activeDelegates = isPerDelegate
+        ? Math.max(1, Number(formData.guests || selectedPackage.delegateCount || selectedPackage.minDelegates || 20))
+        : 0;
+    const baseAmount = selectedPackage
+        ? (isPerDelegate
+            ? activeDelegates * Number(selectedPackage.pricePerDelegate || 0) * numDays
+            : Number(selectedPackage.price))
+        : (recommendedPrice + totalFacilitiesPrice);
     const gstAmount = venue?.applyGst ? Math.round(baseAmount * 0.18) : 0;
     const finalAmount = baseAmount + gstAmount;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        if (isPerDelegate) {
+            const minD = Number(selectedPackage.minDelegates || 1);
+            const maxD = Number(selectedPackage.maxDelegates || venue?.seatingCapacity || 500);
+            if (activeDelegates < minD || activeDelegates > maxD) {
+                showToast(`Corporate package requires between ${minD} and ${maxD} delegates.`, "error");
+                return;
+            }
+        }
 
         if (formData.guests && venue) {
             if (Number(formData.guests) > Number(venue.seatingCapacity || 0)) {
@@ -211,13 +231,23 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage
                 totalAmount: finalAmount,
                 gstAmount: gstAmount,
                 guests: formData.guests,
+                preferredSeatingLayout: formData.preferredSeatingLayout,
                 packageBooked: selectedPackage ? {
                     isPackage: true,
                     packageName: selectedPackage.packageName,
                     tier: selectedPackage.tier,
-                    packagePrice: Number(selectedPackage.price),
-                    inclusions: selectedPackage.inclusions || []
+                    packagePrice: baseAmount,
+                    inclusions: selectedPackage.inclusions || [],
+                    pricingModel: isPerDelegate ? 'per_delegate' : 'flat',
+                    durationType: selectedPackage.durationType,
+                    delegateCount: isPerDelegate ? activeDelegates : undefined,
+                    pricePerDelegate: isPerDelegate ? Number(selectedPackage.pricePerDelegate) : undefined
                 } : { isPackage: false },
+                corporateDetails: isPerDelegate ? {
+                    isCorporate: true,
+                    companyName: formData.companyName.trim(),
+                    companyGstin: formData.companyGstin.trim().toUpperCase()
+                } : { isCorporate: false },
                 advancePaid: totalAdvance,
                 transactionId: formData.transactionId
             };
@@ -294,13 +324,43 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage
                                         </span>
                                     </div>
                                     <div className="fs-5 fw-bold text-dark">
-                                        ₹{Number(selectedPackage.price).toLocaleString('en-IN')}
+                                        ₹{baseAmount.toLocaleString('en-IN')}
                                     </div>
                                 </div>
                                 <h6 className="fw-bold text-dark mb-0.5" style={{ fontSize: '0.92rem' }}>{selectedPackage.packageName}</h6>
                                 <p className="text-muted small mb-0" style={{ fontSize: '0.74rem' }}>
-                                    All major deliverables (Hall, Food, Decor, AV & Rooms) included for {selectedPackage.guestCount || 300} guests at locked bundle pricing.
+                                    {isPerDelegate
+                                        ? `${activeDelegates} delegates × ₹${Number(selectedPackage.pricePerDelegate).toLocaleString('en-IN')}/delegate (${selectedPackage.durationType || 'Full-Day'})`
+                                        : `All major deliverables (Hall, Food, Decor, AV & Rooms) included for ${selectedPackage.guestCount || 300} guests at locked bundle pricing.`}
                                 </p>
+                                {isPerDelegate && (
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #fecdd3' }}>
+                                        <div>
+                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                                Company Name (Optional)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g., Acme Corp Pvt Ltd"
+                                                value={formData.companyName}
+                                                onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                                                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                                                Company GSTIN (Optional)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g., 33AABCU9603R1ZM"
+                                                value={formData.companyGstin}
+                                                onChange={(e) => setFormData({ ...formData, companyGstin: e.target.value })}
+                                                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.8rem', textTransform: 'uppercase', boxSizing: 'border-box' }}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         )}
                         <div className="bg-light-subtle p-4 rounded-4 border border-light-subtle h-100">
@@ -364,6 +424,67 @@ const OnlineBookingForm = ({ venue, selectedDate, bookings = {}, selectedPackage
                                         />
                                     </div>
                                 </div>
+
+                                {(() => {
+                                    const arr = venue?.seatingArrangements || {};
+                                    const availableLayouts = [
+                                        { id: 'Theater', cap: Number(arr.theater) || 0 },
+                                        { id: 'Banquet', cap: Number(arr.banquet) || 0 },
+                                        { id: 'Classroom', cap: Number(arr.classroom) || 0 },
+                                        { id: 'U-Shape', cap: Number(arr.uShape) || 0 },
+                                        { id: 'Boardroom', cap: Number(arr.boardroom) || 0 }
+                                    ].filter(l => l.cap > 0);
+
+                                    if (availableLayouts.length === 0) return null;
+
+                                    return (
+                                        <div style={{ width: '100%', marginTop: '12px' }}>
+                                            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
+                                                Preferred Seating Arrangement Setup
+                                            </label>
+                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormData(prev => ({ ...prev, preferredSeatingLayout: 'Standard' }))}
+                                                    style={{
+                                                        padding: '7px 14px',
+                                                        borderRadius: '9999px',
+                                                        border: formData.preferredSeatingLayout === 'Standard' ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                                                        background: formData.preferredSeatingLayout === 'Standard' ? '#0f172a' : '#ffffff',
+                                                        color: formData.preferredSeatingLayout === 'Standard' ? '#ffffff' : '#334155',
+                                                        fontSize: '0.76rem',
+                                                        fontWeight: 700,
+                                                        cursor: 'pointer'
+                                                    }}
+                                                >
+                                                    Standard
+                                                </button>
+                                                {availableLayouts.map(l => {
+                                                    const active = formData.preferredSeatingLayout === l.id;
+                                                    return (
+                                                        <button
+                                                            key={l.id}
+                                                            type="button"
+                                                            onClick={() => setFormData(prev => ({ ...prev, preferredSeatingLayout: l.id }))}
+                                                            style={{
+                                                                padding: '7px 14px',
+                                                                borderRadius: '9999px',
+                                                                border: active ? '1.5px solid #be123c' : '1px solid #cbd5e1',
+                                                                background: active ? '#be123c' : '#ffffff',
+                                                                color: active ? '#ffffff' : '#334155',
+                                                                fontSize: '0.76rem',
+                                                                fontWeight: 700,
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            {l.id} (Max {l.cap})
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
 
                                 <div className="col-12 mt-2">
                                     <div className="d-flex justify-content-between align-items-center mb-2">

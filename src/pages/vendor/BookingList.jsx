@@ -891,6 +891,26 @@ const BookingList = () => {
                                                     {selectedBooking.bookingType || 'Offline'}
                                                 </span>
                                             </div>
+                                            {selectedBooking.preferredSeatingLayout && (
+                                                <div className="col-6">
+                                                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Seating Layout Setup</div>
+                                                    <span
+                                                        style={{
+                                                            display: 'inline-block',
+                                                            marginTop: '3px',
+                                                            padding: '3px 10px',
+                                                            borderRadius: '9999px',
+                                                            background: '#eff6ff',
+                                                            color: '#1d4ed8',
+                                                            border: '1px solid #bfdbfe',
+                                                            fontSize: '0.72rem',
+                                                            fontWeight: 700
+                                                        }}
+                                                    >
+                                                        {selectedBooking.preferredSeatingLayout}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {/* Event Shift Schedule */}

@@ -623,6 +623,51 @@ const ComparePage = () => {
                                             ))}
                                         </tr>
                                         <tr className="border-bottom border-light hover-bg">
+                                            <td className="p-4 fw-bold text-dark col-feature-sticky">
+                                                Seating Layouts
+                                            </td>
+                                            {venues.map((venue, idx) => {
+                                                const arr = venue.seatingArrangements || {};
+                                                const entries = [
+                                                    { label: 'Theater', val: arr.theater },
+                                                    { label: 'Banquet', val: arr.banquet },
+                                                    { label: 'Classroom', val: arr.classroom },
+                                                    { label: 'U-Shape', val: arr.uShape },
+                                                    { label: 'Boardroom', val: arr.boardroom }
+                                                ].filter(e => Number(e.val) > 0);
+
+                                                return (
+                                                    <td key={venue._id} className={`p-4 text-center ${idx < venues.length - 1 ? 'border-end border-light' : ''}`}>
+                                                        {entries.length === 0 ? (
+                                                            <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Not specified</span>
+                                                        ) : (
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', alignItems: 'center' }}>
+                                                                {entries.map(e => (
+                                                                    <div
+                                                                        key={e.label}
+                                                                        style={{
+                                                                            display: 'inline-flex',
+                                                                            justifyContent: 'space-between',
+                                                                            gap: '10px',
+                                                                            minWidth: '140px',
+                                                                            padding: '3px 10px',
+                                                                            borderRadius: '8px',
+                                                                            background: '#f8fafc',
+                                                                            border: '1px solid #e2e8f0',
+                                                                            fontSize: '0.74rem'
+                                                                        }}
+                                                                    >
+                                                                        <span style={{ color: '#64748b', fontWeight: 600 }}>{e.label}</span>
+                                                                        <strong style={{ color: '#0f172a' }}>{e.val}</strong>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                        <tr className="border-bottom border-light hover-bg">
                                             <td className="p-4 fw-bold text-dark col-feature-sticky d-flex align-items-center gap-2">
                                                 <FaUtensils className="text-muted" /> Dining Capacity
                                             </td>

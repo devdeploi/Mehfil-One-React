@@ -143,6 +143,7 @@ const VendorAvailability = () => {
         price: '',
         advanceAmount: '',
         guests: '',
+        preferredSeatingLayout: 'Standard',
         extraFacilities: {
             ac: { selected: false, price: 0 },
             generator: { selected: false, price: 0 },
@@ -274,6 +275,7 @@ const VendorAvailability = () => {
             price: defaultPrice,
             advanceAmount: '',
             guests: '',
+            preferredSeatingLayout: 'Standard',
             extraFacilities: {
                 ac: { selected: false, price: currentMahal?.facilities?.acPrice || 0 },
                 generator: { selected: false, price: currentMahal?.facilities?.generatorPrice || 0 },
@@ -340,8 +342,25 @@ const VendorAvailability = () => {
 
         const mahal = mahals.find(m => m.id === selectedMahalId);
         if (mahal && formData.guests) {
-            if (Number(formData.guests) > Number(mahal.seatingCapacity || 0)) {
-                showToast(`Guests cannot exceed seating capacity (${mahal.seatingCapacity})`, "error");
+            const layoutMap = {
+                Theater: mahal.seatingArrangements?.theater,
+                Banquet: mahal.seatingArrangements?.banquet,
+                Classroom: mahal.seatingArrangements?.classroom,
+                'U-Shape': mahal.seatingArrangements?.uShape,
+                Boardroom: mahal.seatingArrangements?.boardroom
+            };
+            const selectedLayoutCap = Number(layoutMap[formData.preferredSeatingLayout]) || 0;
+            const effectiveMax = (formData.preferredSeatingLayout && formData.preferredSeatingLayout !== 'Standard' && selectedLayoutCap > 0)
+                ? selectedLayoutCap
+                : Number(mahal.seatingCapacity || 0);
+
+            if (Number(formData.guests) > effectiveMax) {
+                showToast(
+                    formData.preferredSeatingLayout !== 'Standard' && selectedLayoutCap > 0
+                        ? `Guests cannot exceed ${formData.preferredSeatingLayout} layout capacity (${effectiveMax})`
+                        : `Guests cannot exceed seating capacity (${mahal.seatingCapacity})`,
+                    "error"
+                );
                 return;
             }
         }
@@ -358,6 +377,7 @@ const VendorAvailability = () => {
                 customerPhone: formData.customerPhone,
                 customerEmail: formData.customerEmail || null,
                 guests: formData.guests ? Number(formData.guests) : null,
+                preferredSeatingLayout: formData.preferredSeatingLayout || 'Standard',
                 paymentMode: formData.paymentMode,
                 paymentStatus: formData.paymentStatus,
                 bookingStatus: formData.bookingStatus,
@@ -692,6 +712,47 @@ const VendorAvailability = () => {
                                             ))}
                                         </div>
 
+                                        {/* Corporate Seating Arrangements Breakdown */}
+                                        {(() => {
+                                            const arr = mahal.seatingArrangements || {};
+                                            const entries = [
+                                                { label: 'Theater', val: Number(arr.theater) || 0 },
+                                                { label: 'Banquet', val: Number(arr.banquet) || 0 },
+                                                { label: 'Classroom', val: Number(arr.classroom) || 0 },
+                                                { label: 'U-Shape', val: Number(arr.uShape) || 0 },
+                                                { label: 'Boardroom', val: Number(arr.boardroom) || 0 }
+                                            ].filter(e => e.val > 0);
+                                            if (entries.length === 0) return null;
+                                            return (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                                    <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '1px', color: '#64748b', textTransform: 'uppercase' }}>
+                                                        Seating Layouts
+                                                    </div>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                                        {entries.map(e => (
+                                                            <div
+                                                                key={e.label}
+                                                                style={{
+                                                                    background: 'rgba(255,255,255,0.07)',
+                                                                    border: '1px solid rgba(255,255,255,0.1)',
+                                                                    borderRadius: 8,
+                                                                    padding: '5px 9px',
+                                                                    fontSize: '0.7rem',
+                                                                    color: '#e2e8f0',
+                                                                    display: 'inline-flex',
+                                                                    alignItems: 'center',
+                                                                    gap: 6
+                                                                }}
+                                                            >
+                                                                <span style={{ color: '#94a3b8' }}>{e.label}:</span>
+                                                                <strong style={{ color: '#fff' }}>{e.val}</strong>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
                                         {/* Shift timings */}
                                         {(mahal.morningTimeFrom || mahal.eveningTimeFrom) && (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -803,6 +864,21 @@ const VendorAvailability = () => {
                                                                 <span className="badge bg-light text-secondary border fw-normal">
                                                                     {booking.paymentMode}
                                                                 </span>
+                                                                {booking.preferredSeatingLayout && booking.preferredSeatingLayout !== 'Standard' && (
+                                                                    <span
+                                                                        style={{
+                                                                            padding: '3px 9px',
+                                                                            borderRadius: '9999px',
+                                                                            background: '#eff6ff',
+                                                                            color: '#1d4ed8',
+                                                                            border: '1px solid #bfdbfe',
+                                                                            fontSize: '0.68rem',
+                                                                            fontWeight: 700
+                                                                        }}
+                                                                    >
+                                                                        {booking.preferredSeatingLayout} Setup
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <h6 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
                                                                 <FaUser className="text-secondary small" />
@@ -953,6 +1029,72 @@ const VendorAvailability = () => {
                                                 </div>
                                             </div>
                                         </div>
+
+                                        {/* Preferred Seating Arrangement Setup for Offline Walk-in (Pure Inline CSS) */}
+                                        {(() => {
+                                            const arr = currentMahal?.seatingArrangements || {};
+                                            const availableLayouts = [
+                                                { id: 'Theater', cap: Number(arr.theater) || 0 },
+                                                { id: 'Banquet', cap: Number(arr.banquet) || 0 },
+                                                { id: 'Classroom', cap: Number(arr.classroom) || 0 },
+                                                { id: 'U-Shape', cap: Number(arr.uShape) || 0 },
+                                                { id: 'Boardroom', cap: Number(arr.boardroom) || 0 }
+                                            ].filter(l => l.cap > 0);
+
+                                            if (availableLayouts.length === 0) return null;
+
+                                            return (
+                                                <div style={{ marginBottom: '20px' }}>
+                                                    <label style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: '#6c757d', marginBottom: '8px', display: 'block' }}>
+                                                        Seating Arrangement Setup (Walk-in Client Choice)
+                                                    </label>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFormData(prev => ({ ...prev, preferredSeatingLayout: 'Standard' }))}
+                                                            style={{
+                                                                padding: '7px 14px',
+                                                                borderRadius: '9999px',
+                                                                border: formData.preferredSeatingLayout === 'Standard' ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
+                                                                background: formData.preferredSeatingLayout === 'Standard' ? '#0f172a' : '#ffffff',
+                                                                color: formData.preferredSeatingLayout === 'Standard' ? '#ffffff' : '#334155',
+                                                                fontSize: '0.76rem',
+                                                                fontWeight: 700,
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            Standard
+                                                        </button>
+                                                        {availableLayouts.map(l => {
+                                                            const active = formData.preferredSeatingLayout === l.id;
+                                                            return (
+                                                                <button
+                                                                    key={l.id}
+                                                                    type="button"
+                                                                    onClick={() => setFormData(prev => ({
+                                                                        ...prev,
+                                                                        preferredSeatingLayout: l.id,
+                                                                        guests: (prev.guests && Number(prev.guests) > l.cap) ? String(l.cap) : prev.guests
+                                                                    }))}
+                                                                    style={{
+                                                                        padding: '7px 14px',
+                                                                        borderRadius: '9999px',
+                                                                        border: active ? '1.5px solid #be123c' : '1px solid #cbd5e1',
+                                                                        background: active ? '#be123c' : '#ffffff',
+                                                                        color: active ? '#ffffff' : '#334155',
+                                                                        fontSize: '0.76rem',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                >
+                                                                    {l.id} (Max {l.cap})
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* ── Shift & Multi-day Selection ── */}
                                         <div className="mb-4">

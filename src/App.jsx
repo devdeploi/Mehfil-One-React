@@ -28,6 +28,7 @@ import BookingList from './pages/vendor/BookingList';
 import MahalProfile from './pages/vendor/MahalProfile';
 import VendorLogin from './pages/vendor/VendorLogin';
 import VendorMessages from './pages/vendor/VendorMessages';
+import VendorTours from './pages/vendor/VendorTours';
 import InstallPrompt from './components/InstallPrompt';
 
 
@@ -114,6 +115,7 @@ function App() {
             <Route path="mahal-profile" element={<MahalProfile />} />
             <Route path="availability" element={<VendorAvailability />} />
             <Route path="bookings" element={<BookingList />} />
+            <Route path="tours" element={<VendorTours />} />
             <Route path="messages" element={<VendorMessages />} />
           </Route>
         </Route>
